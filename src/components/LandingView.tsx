@@ -70,6 +70,37 @@ const PREVIEW_THEMES: Record<
   },
 };
 
+interface SlideArrowButtonProps {
+  label: string;
+  onClick: () => void;
+  className: string;
+  iconClassName?: string;
+}
+
+const SlideArrowButton: React.FC<SlideArrowButtonProps> = ({
+  label,
+  onClick,
+  className,
+  iconClassName = 'w-4 h-4',
+}) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`group relative overflow-hidden inline-flex items-center justify-center transition-all duration-300 ease-out hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer ${className}`}
+  >
+    <span className="inline-flex items-center justify-center gap-2 transition-all duration-300 ease-out group-hover:opacity-0 group-hover:translate-x-2">
+      <span>{label}</span>
+      <ArrowRight className={iconClassName} />
+    </span>
+    <span
+      aria-hidden="true"
+      className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-0 -translate-x-8 transition-all duration-300 ease-out group-hover:opacity-100 group-hover:translate-x-0"
+    >
+      <ArrowRight className={iconClassName} />
+    </span>
+  </button>
+);
+
 export const LandingView: React.FC<LandingViewProps> = ({
   onOpenAuth,
   onContinueOffline,
@@ -79,12 +110,31 @@ export const LandingView: React.FC<LandingViewProps> = ({
   const [previewTheme, setPreviewTheme] = useState<ReaderTheme>('paper');
   const activeTheme = PREVIEW_THEMES[previewTheme];
 
+  const handleNavClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    targetId: string,
+  ) => {
+    e.preventDefault();
+    if (targetId === 'topo') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    const target = document.getElementById(targetId);
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#f6f3ec] text-stone-900 flex flex-col">
       {/* Top Navigation */}
       <header className="sticky top-0 z-30 bg-[#f6f3ec]/90 backdrop-blur-md border-b border-stone-300/60">
         <div className="max-w-6xl mx-auto px-5 md:px-8 h-16 flex items-center justify-between gap-4">
-          <a href="#topo" className="flex items-center gap-2.5 shrink-0">
+          <a
+            href="#topo"
+            onClick={(e) => handleNavClick(e, 'topo')}
+            className="flex items-center gap-2.5 shrink-0"
+          >
             <div className="w-9 h-9 rounded-xl bg-stone-900 text-amber-300 flex items-center justify-center shadow-xs">
               <BookOpen className="w-5 h-5" />
             </div>
@@ -99,13 +149,25 @@ export const LandingView: React.FC<LandingViewProps> = ({
           </a>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-stone-600">
-            <a href="#recursos" className="hover:text-stone-900 transition">
+            <a
+              href="#recursos"
+              onClick={(e) => handleNavClick(e, 'recursos')}
+              className="relative py-1 hover:text-stone-900 transition-colors after:absolute after:bottom-0 after:left-0 after:h-[1.5px] after:w-0 after:bg-stone-900 after:transition-all after:duration-200 hover:after:w-full"
+            >
               Recursos
             </a>
-            <a href="#gratuito" className="hover:text-stone-900 transition">
+            <a
+              href="#gratuito"
+              onClick={(e) => handleNavClick(e, 'gratuito')}
+              className="relative py-1 hover:text-stone-900 transition-colors after:absolute after:bottom-0 after:left-0 after:h-[1.5px] after:w-0 after:bg-stone-900 after:transition-all after:duration-200 hover:after:w-full"
+            >
               100% Gratuito
             </a>
-            <a href="#como-funciona" className="hover:text-stone-900 transition">
+            <a
+              href="#como-funciona"
+              onClick={(e) => handleNavClick(e, 'como-funciona')}
+              className="relative py-1 hover:text-stone-900 transition-colors after:absolute after:bottom-0 after:left-0 after:h-[1.5px] after:w-0 after:bg-stone-900 after:transition-all after:duration-200 hover:after:w-full"
+            >
               Offline ou Nuvem
             </a>
           </nav>
@@ -115,7 +177,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
               <button
                 type="button"
                 onClick={onInstallPwa}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 text-xs font-semibold transition cursor-pointer"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 text-xs font-semibold transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 Instalar App
@@ -124,24 +186,22 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <button
               type="button"
               onClick={onOpenAuth}
-              className="px-3.5 py-2 rounded-xl text-xs md:text-sm font-medium text-stone-700 hover:bg-stone-200/70 transition cursor-pointer"
+              className="px-3.5 py-2 rounded-xl text-xs md:text-sm font-medium text-stone-700 hover:bg-stone-200/70 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer"
             >
               Entrar
             </button>
-            <button
-              type="button"
+            <SlideArrowButton
+              label="Abrir leitor grátis"
               onClick={onContinueOffline}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-50 text-xs md:text-sm font-semibold shadow-xs transition cursor-pointer"
-            >
-              Abrir leitor grátis
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+              className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-50 text-xs md:text-sm font-semibold shadow-xs hover:shadow-md"
+              iconClassName="w-3.5 h-3.5"
+            />
           </div>
         </div>
       </header>
 
       {/* Hero Section */}
-      <section id="topo" className="pt-12 pb-16 md:pt-20 md:pb-24 px-5 md:px-8">
+      <section id="topo" className="scroll-mt-20 pt-12 pb-16 md:pt-20 md:pb-24 px-5 md:px-8">
         <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           <div className="lg:col-span-6 space-y-6">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-100/80 border border-amber-300/70 text-amber-950 text-xs font-semibold">
@@ -166,23 +226,11 @@ export const LandingView: React.FC<LandingViewProps> = ({
             </p>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
-              <button
-                type="button"
+              <SlideArrowButton
+                label="Criar conta gratuita"
                 onClick={onOpenAuth}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-stone-900 hover:bg-stone-800 text-amber-50 text-sm font-semibold shadow-md transition cursor-pointer"
-              >
-                Criar conta gratuita
-                <ArrowRight className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={onContinueOffline}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-[#efeae0] hover:bg-stone-200/80 border border-stone-300/80 text-stone-900 text-sm font-semibold transition cursor-pointer"
-              >
-                <HardDrive className="w-4 h-4 text-stone-600" />
-                Usar 100% offline agora
-              </button>
+                className="px-6 py-3.5 rounded-2xl bg-stone-900 hover:bg-stone-800 text-amber-50 text-sm font-semibold shadow-md hover:shadow-lg"
+              />
             </div>
 
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs text-stone-500 font-medium">
@@ -317,7 +365,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
       </section>
 
       {/* 100% Free Highlight Banner */}
-      <section id="gratuito" className="px-5 md:px-8 pb-16 md:pb-20">
+      <section id="gratuito" className="scroll-mt-20 px-5 md:px-8 pb-16 md:pb-20">
         <div className="max-w-6xl mx-auto rounded-3xl bg-[#1c1917] text-amber-50 p-7 md:p-11 relative overflow-hidden shadow-xl">
           <div className="absolute -right-20 -top-20 w-72 h-72 rounded-full bg-amber-500/10 blur-3xl pointer-events-none" />
           <div className="absolute -left-16 -bottom-24 w-64 h-64 rounded-full bg-amber-400/10 blur-3xl pointer-events-none" />
@@ -362,7 +410,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
       </section>
 
       {/* Features Grid */}
-      <section id="recursos" className="px-5 md:px-8 pb-16 md:pb-24">
+      <section id="recursos" className="scroll-mt-20 px-5 md:px-8 pb-16 md:pb-24">
         <div className="max-w-6xl mx-auto">
           <div className="max-w-2xl mb-10 md:mb-12">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-500 mb-2">
@@ -424,7 +472,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
       </section>
 
       {/* Offline vs Cloud Section */}
-      <section id="como-funciona" className="px-5 md:px-8 pb-16 md:pb-24">
+      <section id="como-funciona" className="scroll-mt-20 px-5 md:px-8 pb-16 md:pb-24">
         <div className="max-w-6xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-10">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-500 mb-2">
@@ -462,14 +510,11 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 </ul>
               </div>
 
-              <button
-                type="button"
+              <SlideArrowButton
+                label="Abrir no modo offline"
                 onClick={onContinueOffline}
-                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#efeae0] hover:bg-stone-200 border border-stone-300/80 text-stone-900 text-sm font-semibold transition cursor-pointer"
-              >
-                Abrir no modo offline
-                <ArrowRight className="w-4 h-4" />
-              </button>
+                className="w-full px-5 py-3 rounded-2xl bg-[#efeae0] hover:bg-stone-200 border border-stone-300/80 text-stone-900 text-sm font-semibold"
+              />
             </div>
 
             <div className="p-7 md:p-8 rounded-3xl bg-[#faf7f0] border border-stone-300/70 flex flex-col justify-between gap-6">
@@ -498,14 +543,11 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 </ul>
               </div>
 
-              <button
-                type="button"
+              <SlideArrowButton
+                label="Criar conta gratuita"
                 onClick={onOpenAuth}
-                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-stone-900 hover:bg-stone-800 text-amber-50 text-sm font-semibold transition cursor-pointer"
-              >
-                Criar conta gratuita
-                <ArrowRight className="w-4 h-4" />
-              </button>
+                className="w-full px-5 py-3 rounded-2xl bg-stone-900 hover:bg-stone-800 text-amber-50 text-sm font-semibold hover:shadow-md"
+              />
             </div>
           </div>
         </div>
@@ -525,18 +567,15 @@ export const LandingView: React.FC<LandingViewProps> = ({
             grifar e fichar em um só lugar.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-            <button
-              type="button"
+            <SlideArrowButton
+              label="Entrar ou criar conta grátis"
               onClick={onOpenAuth}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-stone-900 hover:bg-stone-800 text-amber-50 text-sm font-semibold shadow-sm transition cursor-pointer"
-            >
-              Entrar ou criar conta grátis
-              <ArrowRight className="w-4 h-4" />
-            </button>
+              className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-stone-900 hover:bg-stone-800 text-amber-50 text-sm font-semibold shadow-sm hover:shadow-md"
+            />
             <button
               type="button"
               onClick={onContinueOffline}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-[#faf7f0] hover:bg-white border border-stone-300/80 text-stone-900 text-sm font-semibold transition cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-[#faf7f0] hover:bg-white border border-stone-300/80 text-stone-900 text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer"
             >
               Testar offline sem login
             </button>
