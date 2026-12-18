@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { FOLDER_COLORS, type Book, type Folder, type FolderColor } from '../types';
 import { formatFileSize } from '../utils/pdfUtils';
+import { useDialog } from './DialogProvider';
 
 interface BookStats {
   highlights: number;
@@ -56,6 +57,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onSaveFolder,
   onDeleteFolder,
 }) => {
+  const { confirm } = useDialog();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -411,13 +413,23 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={(e) => {
+                    onClick={async (e) => {
                       e.stopPropagation();
-                      if (
-                        window.confirm(
-                          `Excluir a pasta "${folder.name}"? Os livros dentro dela NÃO serão apagados.`
-                        )
-                      ) {
+                      const ok = await confirm({
+                        title: 'Excluir pasta',
+                        message: (
+                          <>
+                            Deseja excluir a pasta{' '}
+                            <strong className="font-semibold text-stone-900">"{folder.name}"</strong>?
+                          </>
+                        ),
+                        detail: 'Os livros dentro dela não serão apagados — eles continuarão na sua biblioteca.',
+                        confirmLabel: 'Excluir pasta',
+                        cancelLabel: 'Cancelar',
+                        variant: 'danger',
+                        icon: 'trash',
+                      });
+                      if (ok) {
                         if (selectedFolder === folder.id) setSelectedFolder('all');
                         onDeleteFolder(folder.id);
                       }
@@ -614,13 +626,25 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
                     <button
-                      onClick={(e) => {
+                      onClick={async (e) => {
                         e.stopPropagation();
-                        if (
-                          window.confirm(
-                            `Remover "${book.title}" e todas as suas anotações, grifos e fichamentos?`
-                          )
-                        ) {
+                        const ok = await confirm({
+                          title: 'Remover livro',
+                          message: (
+                            <>
+                              Tem certeza que deseja remover{' '}
+                              <strong className="font-semibold text-stone-900">"{book.title}"</strong>{' '}
+                              da sua biblioteca?
+                            </>
+                          ),
+                          detail:
+                            'Esta ação não pode ser desfeita. Todas as anotações, grifos e fichamentos vinculados a este livro também serão removidos.',
+                          confirmLabel: 'Remover livro',
+                          cancelLabel: 'Cancelar',
+                          variant: 'danger',
+                          icon: 'trash',
+                        });
+                        if (ok) {
                           onDeleteBook(book);
                         }
                       }}

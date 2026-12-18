@@ -22,6 +22,7 @@ import {
   formatAbntQuote,
 } from '../utils/exportUtils';
 import { QuoteModal } from './QuoteModal';
+import { useDialog } from './DialogProvider';
 
 interface QuotesHubViewProps {
   books: Book[];
@@ -38,6 +39,7 @@ export const QuotesHubView: React.FC<QuotesHubViewProps> = ({
   onDeleteQuote,
   onJumpToBookPage,
 }) => {
+  const { confirm } = useDialog();
   const [search, setSearch] = useState('');
   const [selectedBookId, setSelectedBookId] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<QuoteCategory | 'all'>('all');
@@ -247,8 +249,17 @@ export const QuotesHubView: React.FC<QuotesHubViewProps> = ({
                         <Pencil className="w-4 h-4" />
                       </button>
                       <button
-                        onClick={() => {
-                          if (window.confirm('Excluir este fichamento?')) {
+                        onClick={async () => {
+                          const ok = await confirm({
+                            title: 'Excluir fichamento',
+                            message: 'Tem certeza que deseja excluir este fichamento de citação?',
+                            detail: 'Esta ação não pode ser desfeita.',
+                            confirmLabel: 'Excluir fichamento',
+                            cancelLabel: 'Cancelar',
+                            variant: 'danger',
+                            icon: 'trash',
+                          });
+                          if (ok) {
                             onDeleteQuote(card.id);
                           }
                         }}
@@ -259,6 +270,12 @@ export const QuotesHubView: React.FC<QuotesHubViewProps> = ({
                       </button>
                     </div>
                   </div>
+
+                  {card.title && (
+                    <h4 className="font-semibold text-sm text-stone-900 mb-2 leading-snug">
+                      {card.title}
+                    </h4>
+                  )}
 
                   <blockquote className="font-editorial text-base text-stone-800 leading-relaxed border-l-3 border-amber-400 pl-3.5 py-0.5 italic mb-3">
                     "{card.quote}"

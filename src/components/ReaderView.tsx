@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   BookMarked,
   BookOpen,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -23,6 +24,7 @@ import {
   ScrollText,
   StickyNote,
   Sun,
+  Target,
   Trash2,
   ZoomIn,
   ZoomOut,
@@ -32,6 +34,7 @@ import {
   NOTE_COLORS,
   QUOTE_CATEGORIES,
   type Book,
+  type DailyReadingLog,
   type Highlight,
   type HighlightColor,
   type InkStroke,
@@ -40,6 +43,7 @@ import {
   type QuoteCard,
   type ReaderTheme,
   type ReaderTool,
+  type ReadingGoals,
 } from '../types';
 import {
   deleteHighlight,
@@ -51,6 +55,7 @@ import {
   getNotesByBook,
   getQuotesByBook,
   getStrokesByBook,
+  recordReadingActivity,
   saveHighlight,
   saveNote,
   saveQuote,
@@ -69,6 +74,9 @@ import { QuoteModal } from './QuoteModal';
 interface ReaderViewProps {
   book: Book;
   initialPage?: number;
+  readingGoals?: ReadingGoals;
+  todayLog?: DailyReadingLog | null;
+  onReadingActivity?: (log: DailyReadingLog) => void;
   onBack: () => void;
   onBookUpdated: (book: Book) => void;
   onDataChanged: () => void;
@@ -117,6 +125,9 @@ const THEME_STYLES: Record<
 export const ReaderView: React.FC<ReaderViewProps> = ({
   book,
   initialPage,
+  readingGoals,
+  todayLog,
+  onReadingActivity,
   onBack,
   onBookUpdated,
   onDataChanged,
@@ -192,10 +203,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     pageNumber: number;
     highlightId?: string;
     existing?: QuoteCard | null;
+    justSavedFromHighlight?: boolean;
   }>({ open: false, pageNumber: 1 });
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const pageRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const visitedPagesRef = useRef<Set<number>>(new Set([initialPage ?? book.currentPage ?? 1]));
+  const finishedAtRef = useRef<number | undefined>(book.finishedAt);
+  const onReadingActivityRef = useRef(onReadingActivity);
+  onReadingActivityRef.current = onReadingActivity;
 
   // Load PDF binary + all local annotations from IndexedDB
   useEffect(() => {
@@ -244,20 +260,48 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     };
   }, [book.id]);
 
-  // Persist current page to IndexedDB
+  const totalPages = pdf?.numPages ?? book.totalPages ?? 1;
+
+  // Persist current page to IndexedDB + record unique page reads for daily goal
   useEffect(() => {
     setPageInput(String(currentPage));
+    const isNowFinished = totalPages > 0 && currentPage >= totalPages;
+    if (isNowFinished && !finishedAtRef.current) {
+      finishedAtRef.current = Date.now();
+    }
     const updated: Book = {
       ...book,
       currentPage,
       lastOpenedAt: Date.now(),
+      finishedAt: finishedAtRef.current,
     };
     updateBook(updated);
     onBookUpdated(updated);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPage]);
 
-  const totalPages = pdf?.numPages ?? book.totalPages ?? 1;
+    if (!visitedPagesRef.current.has(currentPage)) {
+      visitedPagesRef.current.add(currentPage);
+      if (readingGoals?.enabled !== false) {
+        recordReadingActivity({ pagesDelta: 1, bookId: book.id }).then((log) => {
+          onReadingActivityRef.current?.(log);
+        });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPage, totalPages, readingGoals?.enabled]);
+
+  // Track active reading time (every 15 seconds while tab is visible)
+  useEffect(() => {
+    if (readingGoals?.enabled === false) return;
+    const INTERVAL_SECONDS = 15;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        recordReadingActivity({ secondsDelta: INTERVAL_SECONDS, bookId: book.id }).then((log) => {
+          onReadingActivityRef.current?.(log);
+        });
+      }
+    }, INTERVAL_SECONDS * 1000);
+    return () => window.clearInterval(timer);
+  }, [book.id, readingGoals?.enabled]);
 
   const goToPage = useCallback(
     (page: number) => {
@@ -297,6 +341,33 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       [...prev, h].sort((a, b) => a.pageNumber - b.pageNumber || a.createdAt - b.createdAt)
     );
     await saveHighlight(h);
+
+    if (quoteModalState.open && !quoteModalState.existing) {
+      const now = Date.now();
+      const autoCard: QuoteCard = {
+        id: crypto.randomUUID(),
+        bookId: book.id,
+        pageNumber: h.pageNumber,
+        quote: h.text.trim(),
+        commentary: '',
+        category: 'conceito',
+        tags: [],
+        highlightId: h.id,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await handleSaveQuote(autoCard);
+      setQuoteModalState({
+        open: true,
+        pageNumber: h.pageNumber,
+        initialText: h.text,
+        highlightId: h.id,
+        existing: autoCard,
+        justSavedFromHighlight: true,
+      });
+      return;
+    }
+
     onDataChanged();
   };
 
@@ -451,8 +522,44 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           </button>
         </div>
 
-        {/* Right Controls: Zoom, View Mode, Theme, Export, Drawer */}
+        {/* Right Controls: Goal Pill, Zoom, View Mode, Theme, Export, Drawer */}
         <div className="flex items-center gap-1 shrink-0">
+          {readingGoals?.enabled && (readingGoals.dailyPagesEnabled || readingGoals.dailyMinutesEnabled) && (() => {
+            const pagesToday = todayLog?.pagesRead ?? 0;
+            const minutesToday = Math.floor((todayLog?.secondsRead ?? 0) / 60);
+            const pagesMet =
+              readingGoals.dailyPagesEnabled && pagesToday >= readingGoals.dailyPagesTarget;
+            const minsMet =
+              readingGoals.dailyMinutesEnabled && minutesToday >= readingGoals.dailyMinutesTarget;
+            const allEnabledMet =
+              (!readingGoals.dailyPagesEnabled || pagesMet) &&
+              (!readingGoals.dailyMinutesEnabled || minsMet);
+
+            return (
+              <div
+                title="Progresso da sua meta diária de leitura"
+                className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium mr-1 border ${
+                  allEnabledMet
+                    ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-700'
+                    : theme === 'dark'
+                      ? 'bg-white/5 border-white/10 text-stone-300'
+                      : 'bg-black/5 border-black/10 text-stone-700'
+                }`}
+              >
+                {allEnabledMet ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                ) : (
+                  <Target className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                )}
+                <span>
+                  {readingGoals.dailyPagesEnabled && `${pagesToday}/${readingGoals.dailyPagesTarget} págs`}
+                  {readingGoals.dailyPagesEnabled && readingGoals.dailyMinutesEnabled && ' · '}
+                  {readingGoals.dailyMinutesEnabled && `${minutesToday}/${readingGoals.dailyMinutesTarget}m`}
+                </span>
+              </div>
+            );
+          })()}
+
           <div className="hidden md:flex items-center gap-0.5 bg-black/5 rounded-lg p-0.5 mr-1">
             <button
               onClick={() => setScale((s) => Math.max(0.6, +(s - 0.15).toFixed(2)))}
@@ -748,15 +855,17 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               {drawerTab === 'quotes' && (
                 <>
                   <button
-                    onClick={() =>
+                    onClick={() => {
+                      setTool('highlight');
                       setQuoteModalState({
                         open: true,
                         pageNumber: currentPage,
                         initialText: '',
                         existing: null,
-                      })
-                    }
-                    className="w-full py-2.5 px-3 rounded-xl border border-dashed border-amber-500/70 bg-amber-500/10 hover:bg-amber-500/15 text-amber-800 dark:text-amber-300 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition"
+                        justSavedFromHighlight: false,
+                      });
+                    }}
+                    className="w-full py-2.5 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-200 border border-stone-800 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition shadow-xs"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Nova citação fichada (p. {currentPage})
@@ -828,6 +937,16 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                               </button>
                             </div>
                           </div>
+
+                          {q.title && (
+                            <h4
+                              className={`font-semibold text-sm leading-snug ${
+                                theme === 'dark' ? 'text-stone-100' : 'text-stone-900'
+                              }`}
+                            >
+                              {q.title}
+                            </h4>
+                          )}
 
                           <blockquote className="font-editorial text-sm leading-relaxed border-l-2 border-amber-400 pl-2.5 italic">
                             "{q.quote}"
@@ -998,6 +1117,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           initialQuote={quoteModalState.initialText}
           initialHighlightId={quoteModalState.highlightId}
           existing={quoteModalState.existing}
+          layout="side"
+          justSavedFromHighlight={quoteModalState.justSavedFromHighlight}
           onSave={handleSaveQuote}
           onClose={() => setQuoteModalState((prev) => ({ ...prev, open: false }))}
         />

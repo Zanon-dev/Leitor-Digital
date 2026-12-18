@@ -43,7 +43,8 @@ export function exportBookStudyToMarkdown(
     for (const q of quotes) {
       const cat = QUOTE_CATEGORIES[q.category]?.label ?? q.category;
       const tags = q.tags.length > 0 ? ` | Tags: ${q.tags.map((t) => `#${t}`).join(' ')}` : '';
-      lines.push(`### Página ${q.pageNumber} — ${cat}${tags}`);
+      const titleSuffix = q.title ? ` — ${q.title}` : '';
+      lines.push(`### Página ${q.pageNumber} — ${cat}${titleSuffix}${tags}`);
       lines.push(`> "${q.quote.trim()}"`);
       if (q.commentary.trim()) {
         lines.push('');
@@ -96,7 +97,8 @@ export function exportAllQuotesToMarkdown(quotes: QuoteCard[], booksById: Map<st
     for (const q of sorted) {
       const cat = QUOTE_CATEGORIES[q.category]?.label ?? q.category;
       const tags = q.tags.length > 0 ? ` (${q.tags.map((t) => `#${t}`).join(', ')})` : '';
-      lines.push(`- **p. ${q.pageNumber}** [${cat}]${tags}:`);
+      const titlePrefix = q.title ? ` **${q.title}** —` : '';
+      lines.push(`- **p. ${q.pageNumber}** [${cat}]${titlePrefix}${tags}:`);
       lines.push(`  > "${q.quote.trim()}"`);
       if (q.commentary.trim()) {
         lines.push(`  - *Nota:* ${q.commentary.trim()}`);

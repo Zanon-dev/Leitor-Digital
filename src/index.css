@@ -77,3 +77,31 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(120, 113, 108, 0.45);
 }
+
+@keyframes dialogBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dialogPanelIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-dialog-backdrop {
+  animation: dialogBackdropIn 160ms ease-out both;
+}
+
+.animate-dialog-panel {
+  animation: dialogPanelIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}

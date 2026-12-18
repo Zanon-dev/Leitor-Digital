@@ -32,6 +32,7 @@ export interface Book {
   tags: string[];
   addedAt: number;
   lastOpenedAt: number;
+  finishedAt?: number;
 }
 
 export interface BookFile {
@@ -86,6 +87,7 @@ export interface QuoteCard {
   id: string;
   bookId: string;
   pageNumber: number;
+  title?: string;
   quote: string;
   commentary: string;
   category: QuoteCategory;
@@ -94,6 +96,36 @@ export interface QuoteCard {
   createdAt: number;
   updatedAt: number;
 }
+
+export interface ReadingGoals {
+  enabled: boolean;
+  dailyPagesEnabled: boolean;
+  dailyPagesTarget: number;
+  dailyMinutesEnabled: boolean;
+  dailyMinutesTarget: number;
+  yearlyBooksEnabled: boolean;
+  yearlyBooksTarget: number;
+  updatedAt: number;
+}
+
+export interface DailyReadingLog {
+  date: string; // Local YYYY-MM-DD
+  pagesRead: number;
+  secondsRead: number;
+  bookIds: string[];
+  updatedAt: number;
+}
+
+export const DEFAULT_READING_GOALS: ReadingGoals = {
+  enabled: true,
+  dailyPagesEnabled: true,
+  dailyPagesTarget: 20,
+  dailyMinutesEnabled: true,
+  dailyMinutesTarget: 30,
+  yearlyBooksEnabled: true,
+  yearlyBooksTarget: 12,
+  updatedAt: 0,
+};
 
 export interface LocalBackupPayload {
   version: number;
@@ -104,6 +136,8 @@ export interface LocalBackupPayload {
   notes: PageNote[];
   strokes: InkStroke[];
   quotes: QuoteCard[];
+  readingGoals?: ReadingGoals;
+  readingLogs?: DailyReadingLog[];
 }
 
 export const FOLDER_COLORS: Record<

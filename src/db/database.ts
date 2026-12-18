@@ -1,14 +1,34 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type {
-  Book,
-  BookFile,
-  Folder,
-  Highlight,
-  InkStroke,
-  LocalBackupPayload,
-  PageNote,
-  QuoteCard,
+import {
+  DEFAULT_READING_GOALS,
+  type Book,
+  type BookFile,
+  type DailyReadingLog,
+  type Folder,
+  type Highlight,
+  type InkStroke,
+  type LocalBackupPayload,
+  type PageNote,
+  type QuoteCard,
+  type ReadingGoals,
 } from '../types';
+import {
+  cloudDeleteBook,
+  cloudDeleteFolder,
+  cloudDeleteHighlight,
+  cloudDeleteNote,
+  cloudDeleteQuote,
+  cloudDeleteStroke,
+  cloudDownloadBookFile,
+  cloudUpsertBook,
+  cloudUpsertDailyLog,
+  cloudUpsertFolder,
+  cloudUpsertHighlight,
+  cloudUpsertNote,
+  cloudUpsertQuote,
+  cloudUpsertReadingGoals,
+  cloudUpsertStroke,
+} from './supabaseSync';
 
 interface FolioDB extends DBSchema {
   books: {
@@ -44,10 +64,18 @@ interface FolioDB extends DBSchema {
     value: QuoteCard;
     indexes: { 'by-book': string };
   };
+  settings: {
+    key: string;
+    value: { key: string; value: ReadingGoals };
+  };
+  readingLogs: {
+    key: string;
+    value: DailyReadingLog;
+  };
 }
 
 const DB_NAME = 'folio-leitor-digital-db';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 let dbPromise: Promise<IDBPDatabase<FolioDB>> | null = null;
 
@@ -81,6 +109,12 @@ export function getDB(): Promise<IDBPDatabase<FolioDB>> {
           const store = db.createObjectStore('quotes', { keyPath: 'id' });
           store.createIndex('by-book', 'bookId');
         }
+        if (!db.objectStoreNames.contains('settings')) {
+          db.createObjectStore('settings', { keyPath: 'key' });
+        }
+        if (!db.objectStoreNames.contains('readingLogs')) {
+          db.createObjectStore('readingLogs', { keyPath: 'date' });
+        }
       },
     });
   }
@@ -97,6 +131,7 @@ export async function listFolders(): Promise<Folder[]> {
 export async function saveFolder(folder: Folder): Promise<void> {
   const db = await getDB();
   await db.put('folders', folder);
+  void cloudUpsertFolder(folder);
 }
 
 export async function deleteFolder(folderId: string): Promise<void> {
@@ -110,6 +145,7 @@ export async function deleteFolder(folderId: string): Promise<void> {
     }
   }
   await tx.done;
+  void cloudDeleteFolder(folderId);
 }
 
 // --- Books ---
@@ -125,17 +161,20 @@ export async function saveBookWithFile(book: Book, data: ArrayBuffer): Promise<v
   await tx.objectStore('books').put(book);
   await tx.objectStore('files').put({ bookId: book.id, data });
   await tx.done;
+  void cloudUpsertBook(book, data);
 }
 
 export async function updateBook(book: Book): Promise<void> {
   const db = await getDB();
   await db.put('books', book);
+  void cloudUpsertBook(book);
 }
 
 export async function getBookFile(bookId: string): Promise<ArrayBuffer | null> {
   const db = await getDB();
   const record = await db.get('files', bookId);
-  return record ? record.data : null;
+  if (record) return record.data;
+  return cloudDownloadBookFile(bookId);
 }
 
 export async function deleteBookCascade(bookId: string): Promise<void> {
@@ -161,6 +200,7 @@ export async function deleteBookCascade(bookId: string): Promise<void> {
     }
   }
   await tx.done;
+  void cloudDeleteBook(bookId);
 }
 
 // --- Highlights ---
@@ -178,11 +218,13 @@ export async function getAllHighlights(): Promise<Highlight[]> {
 export async function saveHighlight(highlight: Highlight): Promise<void> {
   const db = await getDB();
   await db.put('highlights', highlight);
+  void cloudUpsertHighlight(highlight);
 }
 
 export async function deleteHighlight(id: string): Promise<void> {
   const db = await getDB();
   await db.delete('highlights', id);
+  void cloudDeleteHighlight(id);
 }
 
 // --- On-page Notes ---
@@ -200,11 +242,13 @@ export async function getAllNotes(): Promise<PageNote[]> {
 export async function saveNote(note: PageNote): Promise<void> {
   const db = await getDB();
   await db.put('notes', note);
+  void cloudUpsertNote(note);
 }
 
 export async function deleteNote(id: string): Promise<void> {
   const db = await getDB();
   await db.delete('notes', id);
+  void cloudDeleteNote(id);
 }
 
 // --- Ink Strokes ---
@@ -216,11 +260,13 @@ export async function getStrokesByBook(bookId: string): Promise<InkStroke[]> {
 export async function saveStroke(stroke: InkStroke): Promise<void> {
   const db = await getDB();
   await db.put('strokes', stroke);
+  void cloudUpsertStroke(stroke);
 }
 
 export async function deleteStroke(id: string): Promise<void> {
   const db = await getDB();
   await db.delete('strokes', id);
+  void cloudDeleteStroke(id);
 }
 
 // --- Quote Cards (Fichamentos) ---
@@ -239,26 +285,88 @@ export async function getAllQuotes(): Promise<QuoteCard[]> {
 export async function saveQuote(quote: QuoteCard): Promise<void> {
   const db = await getDB();
   await db.put('quotes', quote);
+  void cloudUpsertQuote(quote);
 }
 
 export async function deleteQuote(id: string): Promise<void> {
   const db = await getDB();
   await db.delete('quotes', id);
+  void cloudDeleteQuote(id);
+}
+
+// --- Reading Goals & Daily Logs ---
+export function getLocalDateKey(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export async function getReadingGoals(): Promise<ReadingGoals> {
+  const db = await getDB();
+  const rec = await db.get('settings', 'readingGoals');
+  if (!rec) return { ...DEFAULT_READING_GOALS };
+  return { ...DEFAULT_READING_GOALS, ...rec.value };
+}
+
+export async function saveReadingGoals(goals: ReadingGoals): Promise<void> {
+  const db = await getDB();
+  const payload = { ...goals, updatedAt: Date.now() };
+  await db.put('settings', {
+    key: 'readingGoals',
+    value: payload,
+  });
+  void cloudUpsertReadingGoals(payload);
+}
+
+export async function listReadingLogs(): Promise<DailyReadingLog[]> {
+  const db = await getDB();
+  const list = await db.getAll('readingLogs');
+  return list.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export async function recordReadingActivity(params: {
+  date?: string;
+  pagesDelta?: number;
+  secondsDelta?: number;
+  bookId?: string;
+}): Promise<DailyReadingLog> {
+  const db = await getDB();
+  const dateKey = params.date ?? getLocalDateKey();
+  const tx = db.transaction('readingLogs', 'readwrite');
+  const existing = await tx.store.get(dateKey);
+  const bookIds = new Set(existing?.bookIds ?? []);
+  if (params.bookId) bookIds.add(params.bookId);
+
+  const updated: DailyReadingLog = {
+    date: dateKey,
+    pagesRead: Math.max(0, (existing?.pagesRead ?? 0) + (params.pagesDelta ?? 0)),
+    secondsRead: Math.max(0, (existing?.secondsRead ?? 0) + (params.secondsDelta ?? 0)),
+    bookIds: Array.from(bookIds),
+    updatedAt: Date.now(),
+  };
+  await tx.store.put(updated);
+  await tx.done;
+  void cloudUpsertDailyLog(updated);
+  return updated;
 }
 
 // --- Local Backup & Export ---
 export async function exportLocalBackup(): Promise<LocalBackupPayload> {
   const db = await getDB();
-  const [books, folders, highlights, notes, strokes, quotes] = await Promise.all([
-    db.getAll('books'),
-    db.getAll('folders'),
-    db.getAll('highlights'),
-    db.getAll('notes'),
-    db.getAll('strokes'),
-    db.getAll('quotes'),
-  ]);
+  const [books, folders, highlights, notes, strokes, quotes, readingGoals, readingLogs] =
+    await Promise.all([
+      db.getAll('books'),
+      db.getAll('folders'),
+      db.getAll('highlights'),
+      db.getAll('notes'),
+      db.getAll('strokes'),
+      db.getAll('quotes'),
+      getReadingGoals(),
+      db.getAll('readingLogs'),
+    ]);
   return {
-    version: 2,
+    version: 3,
     exportedAt: Date.now(),
     books,
     folders,
@@ -266,6 +374,8 @@ export async function exportLocalBackup(): Promise<LocalBackupPayload> {
     notes,
     strokes,
     quotes,
+    readingGoals,
+    readingLogs,
   };
 }
 
@@ -276,7 +386,10 @@ export async function importLocalBackup(payload: LocalBackupPayload): Promise<{
   strokes: number;
 }> {
   const db = await getDB();
-  const tx = db.transaction(['folders', 'highlights', 'notes', 'strokes', 'quotes'], 'readwrite');
+  const tx = db.transaction(
+    ['folders', 'highlights', 'notes', 'strokes', 'quotes', 'settings', 'readingLogs'],
+    'readwrite'
+  );
   for (const f of payload.folders ?? []) {
     await tx.objectStore('folders').put(f);
   }
@@ -291,6 +404,15 @@ export async function importLocalBackup(payload: LocalBackupPayload): Promise<{
   }
   for (const q of payload.quotes ?? []) {
     await tx.objectStore('quotes').put(q);
+  }
+  if (payload.readingGoals) {
+    await tx.objectStore('settings').put({
+      key: 'readingGoals',
+      value: { ...DEFAULT_READING_GOALS, ...payload.readingGoals },
+    });
+  }
+  for (const log of payload.readingLogs ?? []) {
+    await tx.objectStore('readingLogs').put(log);
   }
   await tx.done;
   return {
