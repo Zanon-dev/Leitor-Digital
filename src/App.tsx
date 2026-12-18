@@ -3,13 +3,11 @@ import type { Session } from '@supabase/supabase-js';
 import {
   BookMarked,
   BookOpen,
-  Cloud,
   Download,
   HardDrive,
   Library,
   LogIn,
   LogOut,
-  RefreshCw,
   Target,
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
@@ -70,7 +68,6 @@ export function App() {
       return false;
     }
   });
-  const [isSyncing, setIsSyncing] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTab>('library');
   const [books, setBooks] = useState<Book[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -197,14 +194,11 @@ export function App() {
 
   const runCloudSync = useCallback(
     async (userId: string) => {
-      setIsSyncing(true);
       try {
         await syncWithSupabase(userId);
         await refreshAll();
       } catch (err) {
         console.error('Erro ao sincronizar com Supabase:', err);
-      } finally {
-        setIsSyncing(false);
       }
     },
     [refreshAll]
@@ -470,6 +464,19 @@ export function App() {
         </nav>
 
         <div className="hidden md:flex flex-col gap-3">
+          <a
+            href="https://www.buymeacoffee.com/zanondev"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="block w-fit mx-auto hover:opacity-95 transition-opacity"
+            title="Apoie o desenvolvedor"
+          >
+            <img
+              src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png"
+              alt="Buy Me a Coffee"
+              className="h-11 w-auto rounded-xl shadow-xs"
+            />
+          </a>
           {installPrompt && !isInstalled && (
             <button
               onClick={handleInstallPwa}
@@ -481,22 +488,7 @@ export function App() {
           )}
           {session?.user ? (
             <div className="p-3.5 rounded-2xl bg-[#f7f4ec] border border-stone-300/60 text-xs text-stone-600 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 font-semibold text-stone-800">
-                  <Cloud className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>Supabase conectado</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void runCloudSync(session.user.id)}
-                  disabled={isSyncing}
-                  title="Sincronizar agora"
-                  className="p-1 rounded-md hover:bg-stone-200/70 text-stone-500 hover:text-stone-800 cursor-pointer disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-                </button>
-              </div>
-              <p className="text-[11px] text-stone-500 truncate" title={session.user.email ?? ''}>
+              <p className="text-[11px] font-medium text-stone-700 truncate" title={session.user.email ?? ''}>
                 {session.user.email}
               </p>
               <button
