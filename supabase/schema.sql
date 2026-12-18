@@ -33,10 +33,20 @@ create table if not exists public.books (
   folder_id uuid references public.folders(id) on delete set null,
   tags text[] not null default '{}',
   storage_path text,
+  format text not null default 'pdf',
+  epub_cfi text,
+  pdf_in_cloud boolean not null default false,
   added_at bigint not null,
   last_opened_at bigint not null,
   finished_at bigint
 );
+
+alter table public.books
+  add column if not exists pdf_in_cloud boolean not null default false;
+alter table public.books
+  add column if not exists format text not null default 'pdf';
+alter table public.books
+  add column if not exists epub_cfi text;
 
 create index if not exists books_user_last_opened_idx on public.books (user_id, last_opened_at desc);
 
@@ -56,9 +66,13 @@ create table if not exists public.highlights (
   color text not null default 'yellow',
   text text not null,
   rects jsonb not null default '[]'::jsonb,
+  cfi_range text,
   note text,
   created_at bigint not null
 );
+
+alter table public.highlights
+  add column if not exists cfi_range text;
 
 create index if not exists highlights_user_book_idx on public.highlights (user_id, book_id);
 
@@ -181,12 +195,68 @@ create policy "Users manage own daily_reading_logs"
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
--- 9. Bucket de Storage para arquivos PDF dos livros (privado por usuário)
+-- 8b. Catálogo / Diário estilo Letterboxd (Catalog Entries)
+create table if not exists public.catalog_entries (
+  id text not null,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  title text not null,
+  authors text[] not null default '{}',
+  publish_year integer,
+  cover_url text,
+  description text,
+  subjects text[] not null default '{}',
+  page_count integer,
+  status text not null default 'none',
+  rating integer not null default 0,
+  review text not null default '',
+  read_at bigint,
+  notes jsonb not null default '[]'::jsonb,
+  highlights jsonb not null default '[]'::jsonb,
+  updated_at bigint not null,
+  primary key (user_id, id)
+);
+
+alter table public.catalog_entries enable row level security;
+
+create policy "Users manage own catalog_entries"
+  on public.catalog_entries for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- 9. Bucket de Storage para arquivos PDF dos livros (privado por usuário, máx 5 PDFs e 25 MB/arquivo)
 insert into storage.buckets (id, name, public)
 values ('book-files', 'book-files', false)
 on conflict (id) do nothing;
 
-create policy "Users manage own book PDFs"
-  on storage.objects for all
+drop policy if exists "Users manage own book PDFs" on storage.objects;
+
+create policy "Users read own book PDFs"
+  on storage.objects for select
+  using (bucket_id = 'book-files' and (storage.foldername(name))[1] = auth.uid()::text);
+
+create policy "Users upload own book PDFs within free quota"
+  on storage.objects for insert
+  with check (
+    bucket_id = 'book-files'
+    and (storage.foldername(name))[1] = auth.uid()::text
+    and coalesce((metadata->>'size')::bigint, 0) <= 26214400
+    and (
+      select count(*)
+      from storage.objects o
+      where o.bucket_id = 'book-files'
+        and (storage.foldername(o.name))[1] = auth.uid()::text
+    ) < 5
+  );
+
+create policy "Users update own book PDFs within size limit"
+  on storage.objects for update
   using (bucket_id = 'book-files' and (storage.foldername(name))[1] = auth.uid()::text)
-  with check (bucket_id = 'book-files' and (storage.foldername(name))[1] = auth.uid()::text);
+  with check (
+    bucket_id = 'book-files'
+    and (storage.foldername(name))[1] = auth.uid()::text
+    and coalesce((metadata->>'size')::bigint, 0) <= 26214400
+  );
+
+create policy "Users delete own book PDFs"
+  on storage.objects for delete
+  using (bucket_id = 'book-files' and (storage.foldername(name))[1] = auth.uid()::text);

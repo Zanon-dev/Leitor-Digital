@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import {
   BookMarked,
   BookOpen,
+  Compass,
   Download,
   HardDrive,
   Library,
@@ -14,7 +15,10 @@ import { supabase } from './lib/supabase';
 import { syncWithSupabase } from './db/supabaseSync';
 import {
   DEFAULT_READING_GOALS,
+  MAX_CLOUD_PDF_BOOKS,
+  MAX_CLOUD_PDF_SIZE_BYTES,
   type Book,
+  type CatalogBookEntry,
   type DailyReadingLog,
   type Folder,
   type Highlight,
@@ -24,6 +28,7 @@ import {
 } from './types';
 import {
   deleteBookCascade,
+  deleteCatalogEntry,
   deleteFolder,
   deleteQuote,
   getAllHighlights,
@@ -32,25 +37,32 @@ import {
   getLocalDateKey,
   getReadingGoals,
   listBooks,
+  listCatalogEntries,
   listFolders,
   listReadingLogs,
   recordReadingActivity,
   saveBookWithFile,
+  saveCatalogEntry,
   saveFolder,
   saveQuote,
   saveReadingGoals,
+  setBookPdfInCloud,
   updateBook,
 } from './db/database';
 import { extractPdfMetadata } from './utils/pdfUtils';
+import { extractEpubMetadata } from './utils/epubUtils';
 import { LibraryView } from './components/LibraryView';
 import { ReaderView } from './components/ReaderView';
+import { EpubReaderView } from './components/EpubReaderView';
 import { QuotesHubView } from './components/QuotesHubView';
 import { BackupView } from './components/BackupView';
 import { GoalsView } from './components/GoalsView';
 import { AuthView } from './components/AuthView';
+import { LandingView } from './components/LandingView';
+import { CatalogView } from './components/CatalogView';
 import { useDialog } from './components/DialogProvider';
 
-type AppTab = 'library' | 'quotes' | 'goals' | 'backup';
+type AppTab = 'library' | 'catalog' | 'quotes' | 'goals' | 'backup';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -61,6 +73,7 @@ export function App() {
   const { alert: showAlert } = useDialog();
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(!supabase);
+  const [showAuth, setShowAuth] = useState<boolean>(false);
   const [offlineMode, setOfflineMode] = useState<boolean>(() => {
     try {
       return localStorage.getItem('folio-offline-mode') === 'true';
@@ -74,6 +87,7 @@ export function App() {
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [notes, setNotes] = useState<PageNote[]>([]);
   const [quotes, setQuotes] = useState<QuoteCard[]>([]);
+  const [catalogEntries, setCatalogEntries] = useState<CatalogBookEntry[]>([]);
   const [readingGoals, setReadingGoals] = useState<ReadingGoals>(DEFAULT_READING_GOALS);
   const [readingLogs, setReadingLogs] = useState<DailyReadingLog[]>([]);
   const [activeBook, setActiveBook] = useState<{ book: Book; initialPage?: number } | null>(null);
@@ -114,7 +128,7 @@ export function App() {
   };
 
   const refreshAll = useCallback(async () => {
-    const [b, f, h, n, q, g, logs] = await Promise.all([
+    const [b, f, h, n, q, g, logs, cat] = await Promise.all([
       listBooks(),
       listFolders(),
       getAllHighlights(),
@@ -122,6 +136,7 @@ export function App() {
       getAllQuotes(),
       getReadingGoals(),
       listReadingLogs(),
+      listCatalogEntries(),
     ]);
     setBooks(b);
     setFolders(f);
@@ -130,6 +145,7 @@ export function App() {
     setQuotes(q);
     setReadingGoals(g);
     setReadingLogs(logs);
+    setCatalogEntries(cat);
   }, []);
 
   const todayKey = getLocalDateKey();
@@ -220,6 +236,7 @@ export function App() {
   };
 
   const handleOpenLogin = () => {
+    setShowAuth(true);
     setOfflineMode(false);
     try {
       localStorage.removeItem('folio-offline-mode');
@@ -233,6 +250,7 @@ export function App() {
       await supabase.auth.signOut();
     }
     setSession(null);
+    setShowAuth(false);
     setOfflineMode(false);
     try {
       localStorage.removeItem('folio-offline-mode');
@@ -258,19 +276,47 @@ export function App() {
   }, [highlights, notes, quotes]);
 
   const handleUploadFiles = async (fileList: FileList | File[], folderId?: string | null) => {
-    const files = Array.from(fileList).filter(
-      (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
-    );
+    const files = Array.from(fileList).filter((f) => {
+      const lower = f.name.toLowerCase();
+      return (
+        f.type === 'application/pdf' ||
+        lower.endsWith('.pdf') ||
+        f.type === 'application/epub+zip' ||
+        lower.endsWith('.epub')
+      );
+    });
     if (files.length === 0) return;
 
     setIsUploading(true);
     try {
+      let cloudPdfCount = books.filter((b) => b.pdfInCloud).length;
+      let skippedByQuota = 0;
+      let skippedBySize = 0;
+      const isSignedIn = Boolean(session?.user);
+
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
+        const isEpub =
+          file.type === 'application/epub+zip' || file.name.toLowerCase().endsWith('.epub');
         setUploadProgress(`Importando ${i + 1}/${files.length}...`);
         const arrayBuffer = await file.arrayBuffer();
-        const meta = await extractPdfMetadata(arrayBuffer, file.name);
+        const meta = isEpub
+          ? await extractEpubMetadata(arrayBuffer, file.name)
+          : await extractPdfMetadata(arrayBuffer, file.name);
         const now = Date.now();
+
+        let pdfInCloud = false;
+        if (isSignedIn) {
+          if (file.size > MAX_CLOUD_PDF_SIZE_BYTES) {
+            skippedBySize++;
+          } else if (cloudPdfCount >= MAX_CLOUD_PDF_BOOKS) {
+            skippedByQuota++;
+          } else {
+            pdfInCloud = true;
+            cloudPdfCount++;
+          }
+        }
+
         const book: Book = {
           id: crypto.randomUUID(),
           title: meta.title,
@@ -282,12 +328,35 @@ export function App() {
           coverDataUrl: meta.coverDataUrl,
           folderId: folderId ?? null,
           tags: [],
+          format: isEpub ? 'epub' : 'pdf',
+          pdfInCloud,
           addedAt: now,
           lastOpenedAt: now,
         };
         await saveBookWithFile(book, arrayBuffer);
       }
       await refreshAll();
+
+      if (isSignedIn && (skippedByQuota > 0 || skippedBySize > 0)) {
+        const parts: string[] = [];
+        if (skippedByQuota > 0) {
+          parts.push(
+            `Limite de ${MAX_CLOUD_PDF_BOOKS} PDFs na nuvem atingido (${skippedByQuota} ${skippedByQuota === 1 ? 'livro ficou' : 'livros ficaram'} apenas neste dispositivo).`
+          );
+        }
+        if (skippedBySize > 0) {
+          parts.push(
+            `${skippedBySize} ${skippedBySize === 1 ? 'arquivo excede' : 'arquivos excedem'} o limite de 25 MB para PDFs na nuvem.`
+          );
+        }
+        await showAlert({
+          title: 'Livro salvo localmente',
+          message: parts.join(' '),
+          detail:
+            'Seus metadados, grifos e notas continuam sincronizando normalmente. Você pode remover o PDF de outro livro da nuvem para liberar espaço.',
+          confirmLabel: 'Entendi',
+        });
+      }
     } catch (err) {
       console.error('Erro ao importar PDF:', err);
       await showAlert({
@@ -323,6 +392,44 @@ export function App() {
     await refreshAll();
   };
 
+  const handleToggleBookCloudPdf = async (book: Book) => {
+    const enable = !book.pdfInCloud;
+    const res = await setBookPdfInCloud(book, enable);
+    if (res.ok) {
+      setBooks((prev) => prev.map((b) => (b.id === res.book.id ? res.book : b)));
+      return;
+    }
+
+    const messages: Record<NonNullable<typeof res.reason>, { title: string; message: string }> = {
+      quota: {
+        title: 'Limite da nuvem atingido',
+        message: `O plano gratuito permite até ${MAX_CLOUD_PDF_BOOKS} arquivos PDF na nuvem. Remova o PDF de outro livro da nuvem (ele continuará salvo localmente) para liberar vaga.`,
+      },
+      size: {
+        title: 'Arquivo muito grande para a nuvem',
+        message: 'Cada PDF sincronizado na nuvem pode ter no máximo 25 MB. Este livro continuará disponível localmente.',
+      },
+      missing_local: {
+        title: 'PDF não encontrado neste dispositivo',
+        message: 'Abra o livro e selecione o arquivo PDF local primeiro antes de enviá-lo para a nuvem.',
+      },
+      auth: {
+        title: 'Conta não conectada',
+        message: 'Faça login para gerenciar arquivos na nuvem.',
+      },
+      error: {
+        title: 'Erro ao sincronizar PDF',
+        message: 'Não foi possível atualizar o arquivo na nuvem. Tente novamente.',
+      },
+    };
+    const info = messages[res.reason ?? 'error'];
+    await showAlert({
+      title: info.title,
+      message: info.message,
+      confirmLabel: 'Entendi',
+    });
+  };
+
   const handleSaveQuoteGlobal = async (q: QuoteCard) => {
     await saveQuote(q);
     await refreshAll();
@@ -333,30 +440,82 @@ export function App() {
     await refreshAll();
   };
 
+  const handleSaveCatalogEntry = async (entry: CatalogBookEntry) => {
+    await saveCatalogEntry(entry);
+    setCatalogEntries((prev) => {
+      const idx = prev.findIndex((e) => e.id === entry.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = entry;
+        return next.sort((a, b) => b.updatedAt - a.updatedAt);
+      }
+      return [entry, ...prev];
+    });
+  };
+
+  const handleDeleteCatalogEntry = async (id: string) => {
+    await deleteCatalogEntry(id);
+    setCatalogEntries((prev) => prev.filter((e) => e.id !== id));
+  };
+
   if (!authReady) {
     return (
       <div className="min-h-screen bg-[#f6f3ec] flex items-center justify-center">
         <div className="text-center">
           <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-          <p className="text-xs text-stone-500 font-medium">Carregando Fólio...</p>
+          <p className="text-xs text-stone-500 font-medium">Carregando Leitor digital...</p>
         </div>
       </div>
     );
   }
 
   if (!session && !offlineMode) {
+    if (!showAuth) {
+      return (
+        <LandingView
+          onOpenAuth={() => setShowAuth(true)}
+          onContinueOffline={handleContinueOffline}
+          canInstallPwa={Boolean(installPrompt && !isInstalled)}
+          onInstallPwa={handleInstallPwa}
+        />
+      );
+    }
+
     return (
       <AuthView
         onContinueOffline={handleContinueOffline}
         onAuthenticated={() => {
           setOfflineMode(false);
+          setShowAuth(false);
         }}
+        onBackToLanding={() => setShowAuth(false)}
       />
     );
   }
 
-  // If a book is open, render the full-screen tablet ReaderView
+  // If a book is open, render the full-screen reader
   if (activeBook) {
+    const isEpub =
+      activeBook.book.format === 'epub' ||
+      activeBook.book.fileName.toLowerCase().endsWith('.epub');
+
+    if (isEpub) {
+      return (
+        <EpubReaderView
+          book={activeBook.book}
+          readingGoals={readingGoals}
+          onBack={() => {
+            setActiveBook(null);
+            refreshAll();
+          }}
+          onBookUpdated={(updated) => {
+            setBooks((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+          }}
+          onDataChanged={refreshAll}
+        />
+      );
+    }
+
     return (
       <ReaderView
         book={activeBook.book}
@@ -386,7 +545,7 @@ export function App() {
               <BookOpen className="w-5 h-5" />
             </div>
             <div>
-              <span className="font-display text-2xl leading-none block text-stone-900">Fólio</span>
+              <span className="font-display text-2xl leading-none block text-stone-900">Leitor digital</span>
               <span className="text-[10px] uppercase tracking-widest text-stone-500 font-semibold">
                 Leitor & Fichamento
               </span>
@@ -397,6 +556,7 @@ export function App() {
             {(
               [
                 ['library', Library, 'Minha Biblioteca', String(books.length)],
+                ['catalog', Compass, 'Explorar Livros', String(catalogEntries.length)],
                 ['quotes', BookMarked, 'Fichamentos', String(quotes.length)],
                 [
                   'goals',
@@ -445,6 +605,7 @@ export function App() {
           {(
             [
               ['library', Library, 'Estante'],
+              ['catalog', Compass, 'Explorar'],
               ['quotes', BookMarked, 'Citações'],
               ['goals', Target, 'Metas'],
               ['backup', HardDrive, 'Backup'],
@@ -534,6 +695,16 @@ export function App() {
             onDeleteBook={handleDeleteBook}
             onSaveFolder={handleSaveFolder}
             onDeleteFolder={handleDeleteFolder}
+            isCloudEnabled={Boolean(session?.user)}
+            onToggleBookCloudPdf={handleToggleBookCloudPdf}
+          />
+        )}
+
+        {activeTab === 'catalog' && (
+          <CatalogView
+            entries={catalogEntries}
+            onSaveEntry={handleSaveCatalogEntry}
+            onDeleteEntry={handleDeleteCatalogEntry}
           />
         )}
 

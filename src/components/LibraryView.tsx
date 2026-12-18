@@ -1,11 +1,14 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  Cloud,
+  CloudOff,
   FileText,
   Folder as FolderIcon,
   FolderInput,
   FolderOpen,
   FolderPlus,
+  HardDrive,
   Highlighter,
   Pencil,
   Plus,
@@ -17,7 +20,13 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { FOLDER_COLORS, type Book, type Folder, type FolderColor } from '../types';
+import {
+  FOLDER_COLORS,
+  MAX_CLOUD_PDF_BOOKS,
+  type Book,
+  type Folder,
+  type FolderColor,
+} from '../types';
 import { formatFileSize } from '../utils/pdfUtils';
 import { useDialog } from './DialogProvider';
 
@@ -39,6 +48,8 @@ interface LibraryViewProps {
   onDeleteBook: (book: Book) => void;
   onSaveFolder: (folder: Folder) => void;
   onDeleteFolder: (folderId: string) => void;
+  isCloudEnabled?: boolean;
+  onToggleBookCloudPdf?: (book: Book) => void;
 }
 
 type StatusFilter = 'all' | 'reading' | 'unread' | 'finished';
@@ -56,6 +67,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onDeleteBook,
   onSaveFolder,
   onDeleteFolder,
+  isCloudEnabled = false,
+  onToggleBookCloudPdf,
 }) => {
   const { confirm } = useDialog();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -141,11 +154,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     e.preventDefault();
     setIsDraggingFiles(false);
     if (draggingBookId) return; // Internal book drag
-    const pdfs = Array.from(e.dataTransfer.files).filter(
-      (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
-    );
-    if (pdfs.length > 0) {
-      onUploadFiles(pdfs, activeFolderObj?.id ?? null);
+    const supportedFiles = Array.from(e.dataTransfer.files).filter((f) => {
+      const lower = f.name.toLowerCase();
+      return (
+        f.type === 'application/pdf' ||
+        lower.endsWith('.pdf') ||
+        f.type === 'application/epub+zip' ||
+        lower.endsWith('.epub')
+      );
+    });
+    if (supportedFiles.length > 0) {
+      onUploadFiles(supportedFiles, activeFolderObj?.id ?? null);
     }
   };
 
@@ -235,7 +254,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       <input
         ref={fileInputRef}
         type="file"
-        accept=".pdf,application/pdf"
+        accept=".pdf,application/pdf,.epub,application/epub+zip"
         multiple
         className="hidden"
         onChange={(e) => {
@@ -270,11 +289,22 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <h1 className="font-display text-4xl md:text-5xl text-stone-900 leading-none">
             {activeFolderObj ? activeFolderObj.name : 'Sua Estante Digital'}
           </h1>
-          <p className="text-stone-500 text-sm mt-2">
-            {books.length === 0
-              ? 'Suba seus PDFs e organize em pastas para ler, grifar e fichar citações offline.'
-              : `${books.length} ${books.length === 1 ? 'livro salvo' : 'livros salvos'} · ${folders.length} ${folders.length === 1 ? 'pasta' : 'pastas'}.`}
-          </p>
+          <div className="flex flex-wrap items-center gap-2.5 mt-2">
+            <p className="text-stone-500 text-sm">
+              {books.length === 0
+                ? 'Suba seus PDFs e organize em pastas para ler, grifar e fichar citações offline.'
+                : `${books.length} ${books.length === 1 ? 'livro salvo' : 'livros salvos'} · ${folders.length} ${folders.length === 1 ? 'pasta' : 'pastas'}.`}
+            </p>
+            {isCloudEnabled && (
+              <span
+                title="Metadados, grifos, notas e fichamentos sincronizam para todos os livros. O armazenamento de arquivos PDF na nuvem é limitado a 5 livros (até 25 MB cada) no plano gratuito; localmente é ilimitado."
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-50 text-sky-700 border border-sky-200/80"
+              >
+                <Cloud className="w-3.5 h-3.5" />
+                Nuvem: {books.filter((b) => b.pdfInCloud).length}/{MAX_CLOUD_PDF_BOOKS} PDFs
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
@@ -296,7 +326,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               ? uploadProgress || 'Importando...'
               : activeFolderObj
                 ? 'Adicionar nesta pasta'
-                : 'Adicionar PDFs'}
+                : 'Adicionar PDF / EPUB'}
           </button>
         </div>
       </div>
@@ -608,6 +638,30 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
                   {/* Quick Move / Edit / Delete Hover Buttons */}
                   <div className="absolute top-3 right-3 flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                    {isCloudEnabled && onToggleBookCloudPdf && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleBookCloudPdf(book);
+                        }}
+                        title={
+                          book.pdfInCloud
+                            ? 'Remover PDF da nuvem (manter salvo localmente)'
+                            : 'Enviar PDF para a nuvem'
+                        }
+                        className={`p-2 rounded-lg shadow-sm border cursor-pointer ${
+                          book.pdfInCloud
+                            ? 'bg-sky-50/95 hover:bg-sky-100 text-sky-700 border-sky-200'
+                            : 'bg-white/95 hover:bg-white text-stone-600 border-stone-200'
+                        }`}
+                      >
+                        {book.pdfInCloud ? (
+                          <Cloud className="w-3.5 h-3.5" />
+                        ) : (
+                          <CloudOff className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    )}
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -659,6 +713,34 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   <span className="absolute bottom-3 left-3 px-2.5 py-0.5 rounded-full bg-stone-900/80 text-white text-[11px] font-medium backdrop-blur-xs">
                     {pct}% lido
                   </span>
+
+                  {/* Cloud vs Local PDF Badge */}
+                  {isCloudEnabled && (
+                    <span
+                      title={
+                        book.pdfInCloud
+                          ? 'PDF sincronizado na nuvem'
+                          : 'PDF salvo apenas neste dispositivo (notas e grifos sincronizam na nuvem)'
+                      }
+                      className={`absolute bottom-3 right-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium backdrop-blur-xs ${
+                        book.pdfInCloud
+                          ? 'bg-sky-600/90 text-white'
+                          : 'bg-stone-800/80 text-stone-200'
+                      }`}
+                    >
+                      {book.pdfInCloud ? (
+                        <>
+                          <Cloud className="w-3 h-3" />
+                          Nuvem
+                        </>
+                      ) : (
+                        <>
+                          <HardDrive className="w-3 h-3" />
+                          Local
+                        </>
+                      )}
+                    </span>
+                  )}
                 </div>
 
                 {/* Quick Move-to-Folder Popover */}

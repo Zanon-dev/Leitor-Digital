@@ -1,19 +1,26 @@
 import { supabase } from '../lib/supabase';
-import type {
-  Book,
-  DailyReadingLog,
-  Folder,
-  FolderColor,
-  Highlight,
-  HighlightColor,
-  InkPoint,
-  InkStroke,
-  NormalizedRect,
-  NoteColor,
-  PageNote,
-  QuoteCard,
-  QuoteCategory,
-  ReadingGoals,
+import {
+  MAX_CLOUD_PDF_BOOKS,
+  MAX_CLOUD_PDF_SIZE_BYTES,
+  type Book,
+  type BookFormat,
+  type CatalogBookEntry,
+  type CatalogHighlight,
+  type CatalogNote,
+  type CatalogReadStatus,
+  type DailyReadingLog,
+  type Folder,
+  type FolderColor,
+  type Highlight,
+  type HighlightColor,
+  type InkPoint,
+  type InkStroke,
+  type NormalizedRect,
+  type NoteColor,
+  type PageNote,
+  type QuoteCard,
+  type QuoteCategory,
+  type ReadingGoals,
 } from '../types';
 import {
   getBookFile,
@@ -23,8 +30,22 @@ import {
   saveReadingGoals,
 } from './database';
 
-function getStoragePath(userId: string, bookId: string): string {
-  return `${userId}/${bookId}.pdf`;
+function getBookFormat(book: Pick<Book, 'format' | 'fileName'>): BookFormat {
+  if (book.format === 'epub') return 'epub';
+  if (book.fileName.toLowerCase().endsWith('.epub')) return 'epub';
+  return 'pdf';
+}
+
+function getStoragePath(
+  userId: string,
+  book: Pick<Book, 'id' | 'format' | 'fileName'>
+): string {
+  const ext = getBookFormat(book);
+  return `${userId}/${book.id}.${ext}`;
+}
+
+function getBookContentType(book: Pick<Book, 'format' | 'fileName'>): string {
+  return getBookFormat(book) === 'epub' ? 'application/epub+zip' : 'application/pdf';
 }
 
 // --- Mappers (App <-> Supabase snake_case) ---
@@ -60,7 +81,10 @@ function toDbBook(userId: string, b: Book) {
     cover_data_url: b.coverDataUrl ?? null,
     folder_id: b.folderId ?? null,
     tags: b.tags ?? [],
-    storage_path: getStoragePath(userId, b.id),
+    storage_path: b.pdfInCloud ? getStoragePath(userId, b) : null,
+    format: getBookFormat(b),
+    epub_cfi: b.epubCfi ?? null,
+    pdf_in_cloud: Boolean(b.pdfInCloud),
     added_at: b.addedAt,
     last_opened_at: b.lastOpenedAt,
     finished_at: b.finishedAt ?? null,
@@ -68,17 +92,23 @@ function toDbBook(userId: string, b: Book) {
 }
 
 function fromDbBook(row: Record<string, unknown>): Book {
+  const fileName = String(row.file_name);
+  const format: BookFormat =
+    row.format === 'epub' || fileName.toLowerCase().endsWith('.epub') ? 'epub' : 'pdf';
   return {
     id: String(row.id),
     title: String(row.title),
     author: String(row.author ?? ''),
-    fileName: String(row.file_name),
+    fileName,
     fileSize: Number(row.file_size ?? 0),
     totalPages: Number(row.total_pages ?? 1),
     currentPage: Number(row.current_page ?? 1),
     coverDataUrl: row.cover_data_url ? String(row.cover_data_url) : undefined,
     folderId: row.folder_id ? String(row.folder_id) : null,
     tags: Array.isArray(row.tags) ? (row.tags as string[]) : [],
+    format,
+    epubCfi: row.epub_cfi ? String(row.epub_cfi) : undefined,
+    pdfInCloud: row.pdf_in_cloud != null ? Boolean(row.pdf_in_cloud) : Boolean(row.storage_path),
     addedAt: Number(row.added_at),
     lastOpenedAt: Number(row.last_opened_at),
     finishedAt: row.finished_at != null ? Number(row.finished_at) : undefined,
@@ -94,6 +124,7 @@ function toDbHighlight(userId: string, h: Highlight) {
     color: h.color,
     text: h.text,
     rects: h.rects,
+    cfi_range: h.cfiRange ?? null,
     note: h.note ?? null,
     created_at: h.createdAt,
   };
@@ -107,6 +138,7 @@ function fromDbHighlight(row: Record<string, unknown>): Highlight {
     color: (row.color as HighlightColor) ?? 'yellow',
     text: String(row.text),
     rects: Array.isArray(row.rects) ? (row.rects as NormalizedRect[]) : [],
+    cfiRange: row.cfi_range ? String(row.cfi_range) : undefined,
     note: row.note ? String(row.note) : undefined,
     createdAt: Number(row.created_at),
   };
@@ -257,6 +289,47 @@ function fromDbDailyLog(row: Record<string, unknown>): DailyReadingLog {
   };
 }
 
+function toDbCatalogEntry(userId: string, c: CatalogBookEntry) {
+  return {
+    id: c.id,
+    user_id: userId,
+    title: c.title,
+    authors: c.authors,
+    publish_year: c.publishYear ?? null,
+    cover_url: c.coverUrl ?? null,
+    description: c.description ?? null,
+    subjects: c.subjects ?? [],
+    page_count: c.pageCount ?? null,
+    status: c.status,
+    rating: c.rating,
+    review: c.review,
+    read_at: c.readAt ?? null,
+    notes: c.notes,
+    highlights: c.highlights,
+    updated_at: c.updatedAt,
+  };
+}
+
+function fromDbCatalogEntry(row: Record<string, unknown>): CatalogBookEntry {
+  return {
+    id: String(row.id),
+    title: String(row.title),
+    authors: Array.isArray(row.authors) ? (row.authors as string[]) : [],
+    publishYear: row.publish_year != null ? Number(row.publish_year) : undefined,
+    coverUrl: row.cover_url ? String(row.cover_url) : undefined,
+    description: row.description ? String(row.description) : undefined,
+    subjects: Array.isArray(row.subjects) ? (row.subjects as string[]) : [],
+    pageCount: row.page_count != null ? Number(row.page_count) : undefined,
+    status: (row.status as CatalogReadStatus) ?? 'none',
+    rating: Number(row.rating ?? 0),
+    review: String(row.review ?? ''),
+    readAt: row.read_at != null ? Number(row.read_at) : undefined,
+    notes: Array.isArray(row.notes) ? (row.notes as CatalogNote[]) : [],
+    highlights: Array.isArray(row.highlights) ? (row.highlights as CatalogHighlight[]) : [],
+    updatedAt: Number(row.updated_at ?? 0),
+  };
+}
+
 async function getCurrentUserId(): Promise<string | null> {
   if (!supabase) return null;
   const { data } = await supabase.auth.getSession();
@@ -276,6 +349,7 @@ export async function syncWithSupabase(userId: string): Promise<void> {
     quotesRes,
     goalsRes,
     logsRes,
+    catalogRes,
   ] = await Promise.all([
     supabase.from('folders').select('*').eq('user_id', userId),
     supabase.from('books').select('*').eq('user_id', userId),
@@ -285,6 +359,7 @@ export async function syncWithSupabase(userId: string): Promise<void> {
     supabase.from('quote_cards').select('*').eq('user_id', userId),
     supabase.from('reading_goals').select('*').eq('user_id', userId).maybeSingle(),
     supabase.from('daily_reading_logs').select('*').eq('user_id', userId),
+    supabase.from('catalog_entries').select('*').eq('user_id', userId),
   ]);
 
   const db = await getDB();
@@ -303,18 +378,35 @@ export async function syncWithSupabase(userId: string): Promise<void> {
   const remoteBookIds = new Set(remoteBooks.map((b) => b.id));
   const localOnlyBooks = localBooks.filter((b) => !remoteBookIds.has(b.id));
   if (localOnlyBooks.length > 0) {
-    await supabase.from('books').upsert(localOnlyBooks.map((b) => toDbBook(userId, b)));
+    let cloudPdfCount = remoteBooks.filter((b) => b.pdfInCloud).length;
+    const preparedLocalBooks: Book[] = [];
+
     for (const b of localOnlyBooks) {
-      const fileData = await getBookFile(b.id);
-      if (fileData) {
-        await supabase.storage
-          .from('book-files')
-          .upload(getStoragePath(userId, b.id), fileData, {
-            contentType: 'application/pdf',
-            upsert: true,
-          });
+      let pdfInCloud = false;
+      const wantsCloud = b.pdfInCloud !== false;
+      if (wantsCloud && b.fileSize <= MAX_CLOUD_PDF_SIZE_BYTES && cloudPdfCount < MAX_CLOUD_PDF_BOOKS) {
+        const fileData = await getBookFile(b.id);
+        if (fileData && fileData.byteLength <= MAX_CLOUD_PDF_SIZE_BYTES) {
+          const { error: uploadError } = await supabase.storage
+            .from('book-files')
+            .upload(getStoragePath(userId, b), fileData, {
+              contentType: getBookContentType(b),
+              upsert: true,
+            });
+          if (!uploadError) {
+            pdfInCloud = true;
+            cloudPdfCount++;
+          }
+        }
+      }
+      const updatedLocal = { ...b, pdfInCloud };
+      preparedLocalBooks.push(updatedLocal);
+      if (b.pdfInCloud !== pdfInCloud) {
+        await db.put('books', updatedLocal);
       }
     }
+
+    await supabase.from('books').upsert(preparedLocalBooks.map((b) => toDbBook(userId, b)));
   }
 
   const remoteHighlights = (highlightsRes.data ?? []).map(fromDbHighlight);
@@ -354,7 +446,16 @@ export async function syncWithSupabase(userId: string): Promise<void> {
   // Write remote items into local IndexedDB (keep newer local book currentPage if higher/newer)
   const localBooksMap = new Map(localBooks.map((b) => [b.id, b]));
   const tx = db.transaction(
-    ['folders', 'books', 'highlights', 'notes', 'strokes', 'quotes', 'readingLogs'],
+    [
+      'folders',
+      'books',
+      'highlights',
+      'notes',
+      'strokes',
+      'quotes',
+      'readingLogs',
+      'catalogEntries',
+    ],
     'readwrite'
   );
   for (const f of remoteFolders) await tx.objectStore('folders').put(f);
@@ -382,6 +483,24 @@ export async function syncWithSupabase(userId: string): Promise<void> {
   }
   for (const l of remoteLogs) {
     await tx.objectStore('readingLogs').put(l);
+  }
+  const remoteCatalog = (catalogRes.data ?? []).map(fromDbCatalogEntry);
+  const localCatalog = await db.getAll('catalogEntries');
+  const localCatalogMap = new Map(localCatalog.map((c) => [c.id, c]));
+  const remoteCatalogIds = new Set(remoteCatalog.map((c) => c.id));
+  const localOnlyCatalog = localCatalog.filter((c) => !remoteCatalogIds.has(c.id));
+  if (localOnlyCatalog.length > 0) {
+    await supabase
+      .from('catalog_entries')
+      .upsert(localOnlyCatalog.map((c) => toDbCatalogEntry(userId, c)));
+  }
+  for (const c of remoteCatalog) {
+    const local = localCatalogMap.get(c.id);
+    if (local && local.updatedAt > c.updatedAt) {
+      await tx.objectStore('catalogEntries').put(local);
+    } else {
+      await tx.objectStore('catalogEntries').put(c);
+    }
   }
   await tx.done;
 
@@ -416,32 +535,82 @@ export async function cloudUpsertBook(book: Book, fileBuffer?: ArrayBuffer): Pro
   const userId = await getCurrentUserId();
   if (!supabase || !userId) return;
   await supabase.from('books').upsert(toDbBook(userId, book));
-  if (fileBuffer) {
+  if (book.pdfInCloud && fileBuffer && fileBuffer.byteLength <= MAX_CLOUD_PDF_SIZE_BYTES) {
     await supabase.storage
       .from('book-files')
-      .upload(getStoragePath(userId, book.id), fileBuffer, {
-        contentType: 'application/pdf',
+      .upload(getStoragePath(userId, book), fileBuffer, {
+        contentType: getBookContentType(book),
         upsert: true,
       });
   }
+}
+
+export type CloudPdfUploadResult =
+  | { ok: true }
+  | { ok: false; reason: 'quota' | 'size' | 'auth' | 'error' };
+
+export async function cloudUploadBookPdf(
+  book: Book,
+  fileBuffer: ArrayBuffer
+): Promise<CloudPdfUploadResult> {
+  const userId = await getCurrentUserId();
+  if (!supabase || !userId) return { ok: false, reason: 'auth' };
+  if (fileBuffer.byteLength > MAX_CLOUD_PDF_SIZE_BYTES) {
+    return { ok: false, reason: 'size' };
+  }
+
+  const { count, error: countError } = await supabase
+    .from('books')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .eq('pdf_in_cloud', true)
+    .neq('id', book.id);
+
+  if (countError) return { ok: false, reason: 'error' };
+  if ((count ?? 0) >= MAX_CLOUD_PDF_BOOKS) {
+    return { ok: false, reason: 'quota' };
+  }
+
+  const { error: uploadError } = await supabase.storage
+    .from('book-files')
+    .upload(getStoragePath(userId, book), fileBuffer, {
+      contentType: getBookContentType(book),
+      upsert: true,
+    });
+  if (uploadError) return { ok: false, reason: 'error' };
+
+  await supabase.from('books').upsert(toDbBook(userId, { ...book, pdfInCloud: true }));
+  return { ok: true };
+}
+
+export async function cloudRemoveBookPdf(book: Book): Promise<boolean> {
+  const userId = await getCurrentUserId();
+  if (!supabase || !userId) return false;
+  await supabase.storage.from('book-files').remove([getStoragePath(userId, book)]);
+  const { error } = await supabase
+    .from('books')
+    .upsert(toDbBook(userId, { ...book, pdfInCloud: false }));
+  return !error;
 }
 
 export async function cloudDeleteBook(bookId: string): Promise<void> {
   const userId = await getCurrentUserId();
   if (!supabase || !userId) return;
   await supabase.from('books').delete().eq('id', bookId).eq('user_id', userId);
-  await supabase.storage.from('book-files').remove([getStoragePath(userId, bookId)]);
+  await supabase.storage
+    .from('book-files')
+    .remove([`${userId}/${bookId}.pdf`, `${userId}/${bookId}.epub`]);
 }
 
 export async function cloudDownloadBookFile(bookId: string): Promise<ArrayBuffer | null> {
   const userId = await getCurrentUserId();
   if (!supabase || !userId) return null;
-  const { data, error } = await supabase.storage
-    .from('book-files')
-    .download(getStoragePath(userId, bookId));
+  const db = await getDB();
+  const book = await db.get('books', bookId);
+  const path = book ? getStoragePath(userId, book) : `${userId}/${bookId}.pdf`;
+  const { data, error } = await supabase.storage.from('book-files').download(path);
   if (error || !data) return null;
   const buffer = await data.arrayBuffer();
-  const db = await getDB();
   await db.put('files', { bookId, data: buffer });
   return buffer;
 }
@@ -504,4 +673,16 @@ export async function cloudUpsertDailyLog(l: DailyReadingLog): Promise<void> {
   const userId = await getCurrentUserId();
   if (!supabase || !userId) return;
   await supabase.from('daily_reading_logs').upsert(toDbDailyLog(userId, l));
+}
+
+export async function cloudUpsertCatalogEntry(c: CatalogBookEntry): Promise<void> {
+  const userId = await getCurrentUserId();
+  if (!supabase || !userId) return;
+  await supabase.from('catalog_entries').upsert(toDbCatalogEntry(userId, c));
+}
+
+export async function cloudDeleteCatalogEntry(id: string): Promise<void> {
+  const userId = await getCurrentUserId();
+  if (!supabase || !userId) return;
+  await supabase.from('catalog_entries').delete().eq('id', id).eq('user_id', userId);
 }

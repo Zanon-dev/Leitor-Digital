@@ -78,7 +78,7 @@ export function exportBookStudyToMarkdown(
 
 export function exportAllQuotesToMarkdown(quotes: QuoteCard[], booksById: Map<string, Book>): string {
   const lines: string[] = [];
-  lines.push('# Fichamento Geral — Fólio');
+  lines.push('# Fichamento Geral — Leitor digital');
   lines.push(`Exportado em ${new Date().toLocaleDateString('pt-BR')} (${quotes.length} citações)`);
   lines.push('');
 

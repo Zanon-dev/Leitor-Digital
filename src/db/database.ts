@@ -3,6 +3,7 @@ import {
   DEFAULT_READING_GOALS,
   type Book,
   type BookFile,
+  type CatalogBookEntry,
   type DailyReadingLog,
   type Folder,
   type Highlight,
@@ -14,13 +15,17 @@ import {
 } from '../types';
 import {
   cloudDeleteBook,
+  cloudDeleteCatalogEntry,
   cloudDeleteFolder,
   cloudDeleteHighlight,
   cloudDeleteNote,
   cloudDeleteQuote,
   cloudDeleteStroke,
   cloudDownloadBookFile,
+  cloudRemoveBookPdf,
+  cloudUploadBookPdf,
   cloudUpsertBook,
+  cloudUpsertCatalogEntry,
   cloudUpsertDailyLog,
   cloudUpsertFolder,
   cloudUpsertHighlight,
@@ -72,10 +77,14 @@ interface FolioDB extends DBSchema {
     key: string;
     value: DailyReadingLog;
   };
+  catalogEntries: {
+    key: string;
+    value: CatalogBookEntry;
+  };
 }
 
 const DB_NAME = 'folio-leitor-digital-db';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 let dbPromise: Promise<IDBPDatabase<FolioDB>> | null = null;
 
@@ -114,6 +123,9 @@ export function getDB(): Promise<IDBPDatabase<FolioDB>> {
         }
         if (!db.objectStoreNames.contains('readingLogs')) {
           db.createObjectStore('readingLogs', { keyPath: 'date' });
+        }
+        if (!db.objectStoreNames.contains('catalogEntries')) {
+          db.createObjectStore('catalogEntries', { keyPath: 'id' });
         }
       },
     });
@@ -175,6 +187,42 @@ export async function getBookFile(bookId: string): Promise<ArrayBuffer | null> {
   const record = await db.get('files', bookId);
   if (record) return record.data;
   return cloudDownloadBookFile(bookId);
+}
+
+export async function saveLocalBookFile(bookId: string, data: ArrayBuffer): Promise<void> {
+  const db = await getDB();
+  await db.put('files', { bookId, data });
+}
+
+export async function setBookPdfInCloud(
+  book: Book,
+  enable: boolean
+): Promise<{
+  ok: boolean;
+  book: Book;
+  reason?: 'quota' | 'size' | 'missing_local' | 'auth' | 'error';
+}> {
+  const db = await getDB();
+  if (!enable) {
+    const removed = await cloudRemoveBookPdf(book);
+    if (!removed) return { ok: false, book, reason: 'error' };
+    const updated = { ...book, pdfInCloud: false };
+    await db.put('books', updated);
+    return { ok: true, book: updated };
+  }
+
+  const fileRecord = await db.get('files', book.id);
+  if (!fileRecord) {
+    return { ok: false, book, reason: 'missing_local' };
+  }
+
+  const res = await cloudUploadBookPdf(book, fileRecord.data);
+  if (!res.ok) {
+    return { ok: false, book, reason: res.reason };
+  }
+  const updated = { ...book, pdfInCloud: true };
+  await db.put('books', updated);
+  return { ok: true, book: updated };
 }
 
 export async function deleteBookCascade(bookId: string): Promise<void> {
@@ -421,4 +469,23 @@ export async function importLocalBackup(payload: LocalBackupPayload): Promise<{
     quotes: payload.quotes?.length ?? 0,
     strokes: payload.strokes?.length ?? 0,
   };
+}
+
+// --- Catalog Entries (Letterboxd-style) ---
+export async function listCatalogEntries(): Promise<CatalogBookEntry[]> {
+  const db = await getDB();
+  const entries = await db.getAll('catalogEntries');
+  return entries.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export async function saveCatalogEntry(entry: CatalogBookEntry): Promise<void> {
+  const db = await getDB();
+  await db.put('catalogEntries', entry);
+  void cloudUpsertCatalogEntry(entry);
+}
+
+export async function deleteCatalogEntry(id: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('catalogEntries', id);
+  void cloudDeleteCatalogEntry(id);
 }

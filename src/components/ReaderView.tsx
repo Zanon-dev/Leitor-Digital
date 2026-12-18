@@ -57,6 +57,7 @@ import {
   getStrokesByBook,
   recordReadingActivity,
   saveHighlight,
+  saveLocalBookFile,
   saveNote,
   saveQuote,
   saveStroke,
@@ -134,6 +135,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 }) => {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [isMissingLocalPdf, setIsMissingLocalPdf] = useState(false);
+  const relinkInputRef = useRef<HTMLInputElement>(null);
   const [currentPage, setCurrentPage] = useState<number>(initialPage ?? book.currentPage ?? 1);
   const [pageInput, setPageInput] = useState<string>(String(initialPage ?? book.currentPage ?? 1));
   const [scale, setScale] = useState<number>(1.25);
@@ -221,6 +224,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     async function load() {
       try {
         setLoadError(null);
+        setIsMissingLocalPdf(false);
         const [buffer, hl, nt, st, qt] = await Promise.all([
           getBookFile(book.id),
           getHighlightsByBook(book.id),
@@ -230,15 +234,18 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         ]);
 
         if (!active) return;
-        if (!buffer) {
-          setLoadError('Arquivo PDF não encontrado no armazenamento local.');
-          return;
-        }
-
         setHighlights(hl);
         setNotes(nt);
         setStrokes(st);
         setQuotes(qt);
+
+        if (!buffer) {
+          setIsMissingLocalPdf(true);
+          setLoadError(
+            'O arquivo PDF deste livro não está salvo na nuvem nem neste dispositivo.'
+          );
+          return;
+        }
 
         const task = pdfjsLib.getDocument({ data: buffer.slice(0) });
         loadedPdf = await task.promise;
@@ -667,14 +674,61 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           className="flex-1 overflow-auto pl-16 pr-4 md:pl-20 md:pr-10 pt-6 pb-14 relative"
         >
           {loadError ? (
-            <div className="max-w-md mx-auto mt-20 bg-white rounded-2xl p-8 text-center shadow-sm border border-stone-200">
-              <p className="text-rose-600 font-medium text-sm mb-4">{loadError}</p>
-              <button
-                onClick={onBack}
-                className="px-4 py-2 rounded-xl bg-stone-900 text-white text-sm cursor-pointer"
-              >
-                Voltar para a biblioteca
-              </button>
+            <div className="max-w-md mx-auto mt-16 bg-white rounded-2xl p-8 text-center shadow-sm border border-stone-200">
+              <p className="text-stone-900 font-semibold text-base mb-1">{book.title}</p>
+              <p className="text-rose-600 font-medium text-sm mb-3">{loadError}</p>
+              {isMissingLocalPdf && (
+                <div className="text-xs text-stone-500 bg-stone-50 border border-stone-200/80 rounded-xl p-3 mb-5 space-y-1">
+                  <p>
+                    Arquivo esperado:{' '}
+                    <span className="font-mono text-stone-700">{book.fileName}</span>
+                  </p>
+                  <p>
+                    Suas anotações sincronizadas estão seguras ({highlights.length} grifos,{' '}
+                    {notes.length} notas, {quotes.length} citações). Selecione o PDF neste
+                    dispositivo para continuar lendo.
+                  </p>
+                </div>
+              )}
+              <input
+                ref={relinkInputRef}
+                type="file"
+                accept="application/pdf,.pdf"
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  try {
+                    const buffer = await file.arrayBuffer();
+                    await saveLocalBookFile(book.id, buffer);
+                    const task = pdfjsLib.getDocument({ data: buffer.slice(0) });
+                    const loadedPdf = await task.promise;
+                    setPdf(loadedPdf);
+                    setIsMissingLocalPdf(false);
+                    setLoadError(null);
+                  } catch (err) {
+                    console.error(err);
+                    setLoadError('Não foi possível abrir o arquivo PDF selecionado.');
+                  }
+                }}
+              />
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {isMissingLocalPdf && (
+                  <button
+                    onClick={() => relinkInputRef.current?.click()}
+                    className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium cursor-pointer"
+                  >
+                    Selecionar PDF local
+                  </button>
+                )}
+                <button
+                  onClick={onBack}
+                  className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-sm cursor-pointer"
+                >
+                  Voltar para a biblioteca
+                </button>
+              </div>
             </div>
           ) : !pdf ? (
             <div className="flex items-center justify-center h-full">

@@ -4,6 +4,7 @@ export type FolderColor = 'amber' | 'stone' | 'sky' | 'emerald' | 'rose' | 'viol
 export type QuoteCategory = 'conceito' | 'argumento' | 'referencia' | 'duvida' | 'inspiracao';
 export type ReaderTheme = 'paper' | 'light' | 'dark';
 export type ReaderTool = 'select' | 'highlight' | 'note' | 'pen' | 'marker' | 'eraser';
+export type BookFormat = 'pdf' | 'epub';
 
 export interface Folder {
   id: string;
@@ -19,6 +20,9 @@ export interface NormalizedRect {
   height: number;
 }
 
+export const MAX_CLOUD_PDF_BOOKS = 5;
+export const MAX_CLOUD_PDF_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB
+
 export interface Book {
   id: string;
   title: string;
@@ -30,6 +34,9 @@ export interface Book {
   coverDataUrl?: string;
   folderId?: string | null;
   tags: string[];
+  format?: BookFormat;
+  epubCfi?: string;
+  pdfInCloud?: boolean;
   addedAt: number;
   lastOpenedAt: number;
   finishedAt?: number;
@@ -47,6 +54,7 @@ export interface Highlight {
   color: HighlightColor;
   text: string;
   rects: NormalizedRect[];
+  cfiRange?: string;
   note?: string;
   createdAt: number;
 }
@@ -113,6 +121,42 @@ export interface DailyReadingLog {
   pagesRead: number;
   secondsRead: number;
   bookIds: string[];
+  updatedAt: number;
+}
+
+export type CatalogReadStatus = 'none' | 'want_to_read' | 'reading' | 'read';
+
+export interface CatalogHighlight {
+  id: string;
+  text: string;
+  page?: string;
+  color: HighlightColor;
+  createdAt: number;
+}
+
+export interface CatalogNote {
+  id: string;
+  title: string;
+  content: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CatalogBookEntry {
+  id: string;
+  title: string;
+  authors: string[];
+  publishYear?: number;
+  coverUrl?: string;
+  description?: string;
+  subjects?: string[];
+  pageCount?: number;
+  status: CatalogReadStatus;
+  rating: number;
+  review: string;
+  readAt?: number;
+  notes: CatalogNote[];
+  highlights: CatalogHighlight[];
   updatedAt: number;
 }
 

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   BookOpen,
   CheckCircle2,
@@ -14,15 +15,16 @@ import {
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 interface AuthViewProps {
-  onContinueOffline: () => void;
+  onContinueOffline?: () => void;
   onAuthenticated: () => void;
+  onBackToLanding?: () => void;
 }
 
 type AuthMode = 'login' | 'signup' | 'reset';
 
 export const AuthView: React.FC<AuthViewProps> = ({
-  onContinueOffline,
   onAuthenticated,
+  onBackToLanding,
 }) => {
   const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
@@ -130,7 +132,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
             <BookOpen className="w-6 h-6" />
           </div>
           <div>
-            <span className="font-display text-3xl leading-none block text-amber-50">Fólio</span>
+            <span className="font-display text-3xl leading-none block text-amber-50">Leitor digital</span>
             <span className="text-[10px] uppercase tracking-[0.22em] text-amber-200/70 font-semibold">
               Leitor & Fichamento
             </span>
@@ -173,6 +175,16 @@ export const AuthView: React.FC<AuthViewProps> = ({
       {/* Right Auth Form Panel */}
       <div className="flex-1 flex items-center justify-center p-6 md:p-12">
         <div className="w-full max-w-md">
+          {onBackToLanding && (
+            <button
+              type="button"
+              onClick={onBackToLanding}
+              className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 hover:text-stone-900 transition cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Voltar para a página inicial
+            </button>
+          )}
           <div className="bg-[#faf7f0] border border-stone-200/90 rounded-3xl shadow-xl p-7 md:p-8">
             <div className="mb-6">
               <h2 className="font-display text-3xl text-stone-900 leading-tight">
@@ -331,14 +343,6 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   </button>
                 </p>
               )}
-
-              <button
-                type="button"
-                onClick={onContinueOffline}
-                className="w-full py-2 px-3 rounded-xl bg-stone-200/60 hover:bg-stone-200 text-stone-700 text-xs font-medium transition cursor-pointer"
-              >
-                Continuar apenas no modo local (sem login)
-              </button>
             </div>
           </div>
         </div>

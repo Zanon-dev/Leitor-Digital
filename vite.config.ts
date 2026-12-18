@@ -12,8 +12,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
       manifest: {
-        name: 'Fólio — Leitor Digital & Fichamento',
-        short_name: 'Fólio',
+        name: 'Leitor digital — Leitura & Fichamento',
+        short_name: 'Leitor digital',
         description:
           'Leitor de livros em PDF 100% local com grifos fáceis, blocos de anotações na página e fichamento de citações.',
         lang: 'pt-BR',
