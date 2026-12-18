@@ -31,12 +31,12 @@ import {
 } from '../utils/openLibraryApi';
 
 interface CatalogViewProps {
+  mode: 'explore' | 'diary';
   entries: CatalogBookEntry[];
   onSaveEntry: (entry: CatalogBookEntry) => Promise<void>;
   onDeleteEntry: (id: string) => Promise<void>;
+  onGoToExplore?: () => void;
 }
-
-type SubTab = 'explore' | 'diary';
 
 const QUICK_TOPICS = [
   'Machado de Assis',
@@ -73,12 +73,37 @@ const STATUS_META: Record<
   },
 };
 
+const StarIconHalfOrFull: React.FC<{ value: number; starIndex: number; sizeClass?: string }> = ({
+  value,
+  starIndex,
+  sizeClass = 'w-3.5 h-3.5',
+}) => {
+  const isFull = value >= starIndex;
+  const isHalf = !isFull && value >= starIndex - 0.5;
+
+  if (isFull) {
+    return <Star className={`${sizeClass} fill-amber-400 text-amber-400`} />;
+  }
+  if (isHalf) {
+    return (
+      <span className={`relative inline-block ${sizeClass}`}>
+        <Star className={`${sizeClass} text-stone-300`} />
+        <span className="absolute inset-y-0 left-0 w-1/2 overflow-hidden">
+          <Star className={`${sizeClass} fill-amber-400 text-amber-400`} />
+        </span>
+      </span>
+    );
+  }
+  return <Star className={`${sizeClass} text-stone-300`} />;
+};
+
 export const CatalogView: React.FC<CatalogViewProps> = ({
+  mode,
   entries,
   onSaveEntry,
   onDeleteEntry,
+  onGoToExplore,
 }) => {
-  const [subTab, setSubTab] = useState<SubTab>('explore');
   const [diaryFilter, setDiaryFilter] = useState<CatalogReadStatus | 'all'>('all');
 
   const [query, setQuery] = useState('');
@@ -286,50 +311,20 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-700 mb-1">
-            Catálogo & Diário (Open Library)
+            {mode === 'explore' ? 'Catálogo (Open Library)' : 'Diário de Leitura'}
           </p>
           <h1 className="font-display text-4xl md:text-5xl text-stone-900 leading-none">
-            Descobrir & Avaliar
+            {mode === 'explore' ? 'Explorar Livros' : 'Meu Diário'}
           </h1>
           <p className="text-stone-500 text-sm mt-2">
-            Pesquise milhões de títulos, avalie com estrelas, marque como lido e registre notas e
-            grifos separadamente da sua biblioteca local.
+            {mode === 'explore'
+              ? 'Pesquise milhões de títulos, avalie com estrelas, marque como lido e registre notas e grifos.'
+              : `${entries.length} ${entries.length === 1 ? 'livro registrado' : 'livros registrados'}${readCount > 0 ? ` · ${readCount} ${readCount === 1 ? 'lido' : 'lidos'}` : ''}.`}
           </p>
-        </div>
-
-        {/* Sub-tabs */}
-        <div className="inline-flex bg-stone-200/70 p-1 rounded-xl shrink-0 self-start md:self-auto">
-          <button
-            onClick={() => setSubTab('explore')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition cursor-pointer ${
-              subTab === 'explore'
-                ? 'bg-white text-stone-900 shadow-2xs'
-                : 'text-stone-600 hover:text-stone-900'
-            }`}
-          >
-            <Compass className="w-4 h-4 text-amber-600" />
-            Explorar
-          </button>
-          <button
-            onClick={() => setSubTab('diary')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition cursor-pointer ${
-              subTab === 'diary'
-                ? 'bg-white text-stone-900 shadow-2xs'
-                : 'text-stone-600 hover:text-stone-900'
-            }`}
-          >
-            <BookMarked className="w-4 h-4 text-amber-600" />
-            Meu Diário ({entries.length})
-            {readCount > 0 && (
-              <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                {readCount} lidos
-              </span>
-            )}
-          </button>
         </div>
       </div>
 
-      {subTab === 'explore' ? (
+      {mode === 'explore' ? (
         <>
           {/* Search Input (Debounced 500ms) */}
           <div className="relative mb-4">
@@ -494,12 +489,15 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               <p className="text-stone-500 text-xs mt-1 mb-4">
                 Pesquise livros na aba Explorar para avaliar, marcar como lido e anotar.
               </p>
-              <button
-                onClick={() => setSubTab('explore')}
-                className="px-4 py-2 rounded-xl bg-stone-900 text-amber-50 text-xs font-medium cursor-pointer"
-              >
-                Ir para Explorar
-              </button>
+              {onGoToExplore && (
+                <button
+                  onClick={onGoToExplore}
+                  className="px-4 py-2 rounded-xl bg-stone-900 text-amber-50 text-xs font-medium cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <Compass className="w-3.5 h-3.5" />
+                  Ir para Explorar Livros
+                </button>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -544,15 +542,11 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                       {entry.rating > 0 && (
                         <div className="flex items-center gap-0.5 mt-2">
                           {[1, 2, 3, 4, 5].map((s) => (
-                            <Star
-                              key={s}
-                              className={`w-3.5 h-3.5 ${
-                                s <= entry.rating
-                                  ? 'fill-amber-400 text-amber-400'
-                                  : 'text-stone-200'
-                              }`}
-                            />
+                            <StarIconHalfOrFull key={s} value={entry.rating} starIndex={s} />
                           ))}
+                          <span className="text-[11px] font-medium text-stone-500 ml-1">
+                            {entry.rating}
+                          </span>
                         </div>
                       )}
 
@@ -656,27 +650,37 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Star Rating */}
+                  {/* Star Rating (supports 0.5 increments) */}
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 mb-1.5">
                       Sua avaliação
                     </p>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       {[1, 2, 3, 4, 5].map((s) => (
-                        <button
+                        <div
                           key={s}
-                          onClick={() => void handleSetRating(s)}
-                          className="p-1 hover:scale-110 transition cursor-pointer"
-                          title={`${s} ${s === 1 ? 'estrela' : 'estrelas'}`}
+                          className="relative w-7 h-7 flex items-center justify-center hover:scale-110 transition"
                         >
-                          <Star
-                            className={`w-6 h-6 ${
-                              s <= selectedBook.rating
-                                ? 'fill-amber-400 text-amber-400'
-                                : 'text-stone-300 hover:text-amber-300'
-                            }`}
+                          <StarIconHalfOrFull
+                            value={selectedBook.rating}
+                            starIndex={s}
+                            sizeClass="w-6 h-6 pointer-events-none"
                           />
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleSetRating(s - 0.5)}
+                            title={`${s - 0.5} estrelas`}
+                            aria-label={`${s - 0.5} estrelas`}
+                            className="absolute inset-y-0 left-0 w-1/2 cursor-pointer"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void handleSetRating(s)}
+                            title={`${s} ${s === 1 ? 'estrela' : 'estrelas'}`}
+                            aria-label={`${s} ${s === 1 ? 'estrela' : 'estrelas'}`}
+                            className="absolute inset-y-0 right-0 w-1/2 cursor-pointer"
+                          />
+                        </div>
                       ))}
                       {selectedBook.rating > 0 && (
                         <span className="text-xs font-semibold text-stone-700 ml-2">

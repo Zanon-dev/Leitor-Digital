@@ -207,7 +207,7 @@ create table if not exists public.catalog_entries (
   subjects text[] not null default '{}',
   page_count integer,
   status text not null default 'none',
-  rating integer not null default 0,
+  rating double precision not null default 0,
   review text not null default '',
   read_at bigint,
   notes jsonb not null default '[]'::jsonb,

@@ -5,11 +5,11 @@ import {
   BookOpen,
   Compass,
   Download,
-  HardDrive,
   Library,
   LogIn,
   LogOut,
-  Target,
+  Settings,
+  Star,
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import { syncWithSupabase } from './db/supabaseSync';
@@ -55,14 +55,16 @@ import { LibraryView } from './components/LibraryView';
 import { ReaderView } from './components/ReaderView';
 import { EpubReaderView } from './components/EpubReaderView';
 import { QuotesHubView } from './components/QuotesHubView';
-import { BackupView } from './components/BackupView';
-import { GoalsView } from './components/GoalsView';
 import { AuthView } from './components/AuthView';
 import { LandingView } from './components/LandingView';
 import { CatalogView } from './components/CatalogView';
+import {
+  AccountSettingsModal,
+  type AccountModalTab,
+} from './components/AccountSettingsModal';
 import { useDialog } from './components/DialogProvider';
 
-type AppTab = 'library' | 'catalog' | 'quotes' | 'goals' | 'backup';
+type AppTab = 'library' | 'catalog' | 'diary' | 'quotes';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -74,6 +76,8 @@ export function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(!supabase);
   const [showAuth, setShowAuth] = useState<boolean>(false);
+  const [showAccountSettings, setShowAccountSettings] = useState(false);
+  const [accountModalTab, setAccountModalTab] = useState<AccountModalTab>('profile');
   const [offlineMode, setOfflineMode] = useState<boolean>(() => {
     try {
       return localStorage.getItem('folio-offline-mode') === 'true';
@@ -556,21 +560,9 @@ export function App() {
             {(
               [
                 ['library', Library, 'Minha Biblioteca', String(books.length)],
-                ['catalog', Compass, 'Explorar Livros', String(catalogEntries.length)],
+                ['catalog', Compass, 'Explorar Livros', null],
+                ['diary', Star, 'Meu Diário', String(catalogEntries.length)],
                 ['quotes', BookMarked, 'Fichamentos', String(quotes.length)],
-                [
-                  'goals',
-                  Target,
-                  'Metas de Leitura',
-                  readingGoals.enabled
-                    ? readingGoals.dailyPagesEnabled
-                      ? `${todayLog?.pagesRead ?? 0}/${readingGoals.dailyPagesTarget}`
-                      : readingGoals.dailyMinutesEnabled
-                        ? `${Math.floor((todayLog?.secondsRead ?? 0) / 60)}/${readingGoals.dailyMinutesTarget}m`
-                        : null
-                    : null,
-                ],
-                ['backup', HardDrive, 'Dados Locais', null],
               ] as const
             ).map(([key, Icon, label, badge]) => (
               <button
@@ -606,9 +598,8 @@ export function App() {
             [
               ['library', Library, 'Estante'],
               ['catalog', Compass, 'Explorar'],
+              ['diary', Star, 'Diário'],
               ['quotes', BookMarked, 'Citações'],
-              ['goals', Target, 'Metas'],
-              ['backup', HardDrive, 'Backup'],
             ] as const
           ).map(([key, Icon, label]) => (
             <button
@@ -622,6 +613,18 @@ export function App() {
               {label}
             </button>
           ))}
+          {session?.user && (
+            <button
+              onClick={() => {
+                setAccountModalTab('profile');
+                setShowAccountSettings(true);
+              }}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium shrink-0 text-stone-700 hover:bg-stone-200 cursor-pointer"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              Conta
+            </button>
+          )}
         </nav>
 
         <div className="hidden md:flex flex-col gap-3">
@@ -648,10 +651,21 @@ export function App() {
             </button>
           )}
           {session?.user ? (
-            <div className="p-3.5 rounded-2xl bg-[#f7f4ec] border border-stone-300/60 text-xs text-stone-600 space-y-2.5">
-              <p className="text-[11px] font-medium text-stone-700 truncate" title={session.user.email ?? ''}>
-                {session.user.email}
-              </p>
+            <div className="group p-3.5 rounded-2xl bg-[#f7f4ec] border border-stone-300/60 text-xs text-stone-600 transition-all duration-300 hover:border-stone-400/70 hover:shadow-xs">
+              <div className="space-y-0.5 mb-2.5">
+                {typeof session.user.user_metadata?.full_name === 'string' &&
+                  session.user.user_metadata.full_name.trim() && (
+                    <p className="text-xs font-semibold text-stone-800 truncate">
+                      {session.user.user_metadata.full_name}
+                    </p>
+                  )}
+                <p
+                  className="text-[11px] font-medium text-stone-600 truncate"
+                  title={session.user.email ?? ''}
+                >
+                  {session.user.email}
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={handleSignOut}
@@ -660,6 +674,21 @@ export function App() {
                 <LogOut className="w-3.5 h-3.5" />
                 Sair da conta
               </button>
+              <div className="grid grid-rows-[0fr] group-hover:grid-rows-[1fr] group-focus-within:grid-rows-[1fr] transition-[grid-template-rows] duration-300 ease-out">
+                <div className="overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountModalTab('profile');
+                      setShowAccountSettings(true);
+                    }}
+                    className="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-50 text-xs font-medium transition cursor-pointer"
+                  >
+                    <Settings className="w-3.5 h-3.5" />
+                    Configurações
+                  </button>
+                </div>
+              </div>
             </div>
           ) : (
             <div className="p-3.5 rounded-2xl bg-[#f7f4ec] border border-stone-300/60 text-xs text-stone-600 leading-relaxed space-y-2.5">
@@ -702,9 +731,20 @@ export function App() {
 
         {activeTab === 'catalog' && (
           <CatalogView
+            mode="explore"
             entries={catalogEntries}
             onSaveEntry={handleSaveCatalogEntry}
             onDeleteEntry={handleDeleteCatalogEntry}
+          />
+        )}
+
+        {activeTab === 'diary' && (
+          <CatalogView
+            mode="diary"
+            entries={catalogEntries}
+            onSaveEntry={handleSaveCatalogEntry}
+            onDeleteEntry={handleDeleteCatalogEntry}
+            onGoToExplore={() => setActiveTab('catalog')}
           />
         )}
 
@@ -717,28 +757,30 @@ export function App() {
             onJumpToBookPage={(book, page) => setActiveBook({ book, initialPage: page })}
           />
         )}
-
-        {activeTab === 'goals' && (
-          <GoalsView
-            books={books}
-            goals={readingGoals}
-            logs={readingLogs}
-            onSaveGoals={handleSaveReadingGoals}
-            onLogManualReading={handleLogManualReading}
-            onOpenBook={(book) => setActiveBook({ book })}
-          />
-        )}
-
-        {activeTab === 'backup' && (
-          <BackupView
-            books={books}
-            totalHighlights={highlights.length}
-            totalNotes={notes.length}
-            totalQuotes={quotes.length}
-            onRestored={refreshAll}
-          />
-        )}
       </main>
+
+      {showAccountSettings && session?.user && (
+        <AccountSettingsModal
+          initialTab={accountModalTab}
+          user={session.user}
+          books={books}
+          readingGoals={readingGoals}
+          readingLogs={readingLogs}
+          totalHighlights={highlights.length}
+          totalNotes={notes.length}
+          totalQuotes={quotes.length}
+          onClose={() => setShowAccountSettings(false)}
+          onSaveGoals={handleSaveReadingGoals}
+          onLogManualReading={handleLogManualReading}
+          onOpenBook={(book) => setActiveBook({ book })}
+          onRestored={refreshAll}
+          onUserUpdated={async () => {
+            if (!supabase) return;
+            const { data } = await supabase.auth.getSession();
+            setSession(data.session);
+          }}
+        />
+      )}
     </div>
   );
 }
