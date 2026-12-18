@@ -167,9 +167,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
           </div>
         </div>
 
-        <p className="relative z-10 text-xs text-stone-400">
-          Privacidade garantida com Row Level Security (RLS) por usuário no Supabase.
-        </p>
+        <div />
       </div>
 
       {/* Right Auth Form Panel */}
