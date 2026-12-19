@@ -76,7 +76,7 @@ export const BackupView: React.FC<BackupViewProps> = ({
   };
 
   return (
-    <div className="p-6 md:p-10 max-w-4xl mx-auto">
+    <div className="p-4 sm:p-6 md:p-10 max-w-4xl mx-auto">
       <div className="mb-8">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-700 mb-1">
           Armazenamento 100% Local

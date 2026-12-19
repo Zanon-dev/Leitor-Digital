@@ -464,7 +464,7 @@ export function App() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#f6f3ec] flex items-center justify-center">
+      <div className="min-h-dvh bg-[#f6f3ec] flex items-center justify-center">
         <div className="text-center">
           <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
           <p className="text-xs text-stone-500 font-medium">Carregando Leitor digital...</p>
@@ -540,17 +540,19 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-[#f6f3ec] text-stone-900">
-      {/* Left App Sidebar Navigation */}
-      <aside className="md:w-64 bg-[#efeae0] border-b md:border-b-0 md:border-r border-stone-300/70 p-4 md:p-5 flex md:flex-col justify-between gap-4 shrink-0">
-        <div>
-          <div className="flex items-center gap-2.5 px-2 mb-0 md:mb-8">
-            <div className="w-9 h-9 rounded-xl bg-stone-900 text-amber-300 flex items-center justify-center shadow-sm">
-              <BookOpen className="w-5 h-5" />
+    <div className="min-h-dvh flex flex-col md:flex-row bg-[#f6f3ec] text-stone-900">
+      {/* Left App Sidebar Navigation (Desktop) & Compact Top Header (Mobile) */}
+      <aside className="sticky top-0 z-30 md:static md:w-64 bg-[#efeae0]/95 md:bg-[#efeae0] backdrop-blur-md md:backdrop-blur-none border-b md:border-b-0 md:border-r border-stone-300/70 px-4 py-3 md:p-5 pt-safe flex md:flex-col justify-between items-center md:items-stretch gap-3 md:gap-4 shrink-0">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2.5 md:px-2 mb-0 md:mb-8">
+            <div className="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-stone-900 text-amber-300 flex items-center justify-center shadow-sm shrink-0">
+              <BookOpen className="w-4 h-4 md:w-5 md:h-5" />
             </div>
-            <div>
-              <span className="font-display text-2xl leading-none block text-stone-900">Leitor digital</span>
-              <span className="text-[10px] uppercase tracking-widest text-stone-500 font-semibold">
+            <div className="min-w-0">
+              <span className="font-display text-xl md:text-2xl leading-none block text-stone-900 truncate">
+                Leitor digital
+              </span>
+              <span className="text-[9px] md:text-[10px] uppercase tracking-widest text-stone-500 font-semibold block truncate">
                 Leitor & Fichamento
               </span>
             </div>
@@ -592,40 +594,42 @@ export function App() {
           </nav>
         </div>
 
-        {/* Mobile Nav Pills */}
-        <nav className="flex md:hidden items-center gap-1 overflow-x-auto">
-          {(
-            [
-              ['library', Library, 'Estante'],
-              ['catalog', Compass, 'Explorar'],
-              ['diary', Star, 'Diário'],
-              ['quotes', BookMarked, 'Citações'],
-            ] as const
-          ).map(([key, Icon, label]) => (
+        {/* Mobile Top-Right Actions (Install PWA + Account / Login) */}
+        <div className="flex md:hidden items-center gap-1.5 shrink-0">
+          {installPrompt && !isInstalled && (
             <button
-              key={key}
-              onClick={() => setActiveTab(key)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium shrink-0 cursor-pointer ${
-                activeTab === key ? 'bg-stone-900 text-amber-50' : 'text-stone-700 hover:bg-stone-200'
-              }`}
+              type="button"
+              onClick={handleInstallPwa}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-400 active:bg-amber-300 text-stone-950 text-xs font-semibold shadow-2xs cursor-pointer"
+              title="Instalar aplicativo"
             >
-              <Icon className="w-3.5 h-3.5" />
-              {label}
+              <Download className="w-3.5 h-3.5" />
+              <span>Instalar</span>
             </button>
-          ))}
-          {session?.user && (
+          )}
+          {session?.user ? (
             <button
+              type="button"
               onClick={() => {
                 setAccountModalTab('profile');
                 setShowAccountSettings(true);
               }}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium shrink-0 text-stone-700 hover:bg-stone-200 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 text-amber-50 text-xs font-medium cursor-pointer"
             >
               <Settings className="w-3.5 h-3.5" />
               Conta
             </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleOpenLogin}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 text-amber-50 text-xs font-medium cursor-pointer"
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              Entrar
+            </button>
           )}
-        </nav>
+        </div>
 
         <div className="hidden md:flex flex-col gap-3">
           <a
@@ -710,7 +714,7 @@ export function App() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 overflow-y-auto">
+      <main className="flex-1 min-w-0 overflow-y-auto pb-24 md:pb-0">
         {activeTab === 'library' && (
           <LibraryView
             books={books}
@@ -759,6 +763,49 @@ export function App() {
         )}
       </main>
 
+      {/* Mobile Fixed Bottom Navigation Bar */}
+      <nav
+        aria-label="Navegação principal"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#efeae0]/95 backdrop-blur-md border-t border-stone-300/80 pb-safe shadow-[0_-4px_20px_rgba(28,25,23,0.06)]"
+      >
+        <div className="grid grid-cols-4 px-2 py-1.5 gap-1">
+          {(
+            [
+              ['library', Library, 'Estante', books.length],
+              ['catalog', Compass, 'Explorar', null],
+              ['diary', Star, 'Diário', catalogEntries.length],
+              ['quotes', BookMarked, 'Citações', quotes.length],
+            ] as const
+          ).map(([key, Icon, label, count]) => {
+            const active = activeTab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setActiveTab(key)}
+                className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl transition cursor-pointer ${
+                  active ? 'bg-stone-900 text-amber-50 shadow-2xs' : 'text-stone-600 active:bg-stone-200/80'
+                }`}
+              >
+                <div className="relative">
+                  <Icon className="w-4 h-4" />
+                  {count !== null && count > 0 && (
+                    <span
+                      className={`absolute -top-1.5 -right-3 text-[9px] font-bold px-1 rounded-full leading-tight ${
+                        active ? 'bg-amber-400 text-stone-950' : 'bg-stone-300 text-stone-700'
+                      }`}
+                    >
+                      {count > 99 ? '99+' : count}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[10px] font-medium leading-none">{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
       {showAccountSettings && session?.user && (
         <AccountSettingsModal
           initialTab={accountModalTab}
@@ -770,6 +817,10 @@ export function App() {
           totalNotes={notes.length}
           totalQuotes={quotes.length}
           onClose={() => setShowAccountSettings(false)}
+          onSignOut={async () => {
+            setShowAccountSettings(false);
+            await handleSignOut();
+          }}
           onSaveGoals={handleSaveReadingGoals}
           onLogManualReading={handleLogManualReading}
           onOpenBook={(book) => setActiveBook({ book })}

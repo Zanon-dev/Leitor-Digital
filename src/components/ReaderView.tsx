@@ -22,10 +22,12 @@ import {
   Pencil,
   Plus,
   ScrollText,
+  SlidersHorizontal,
   StickyNote,
   Sun,
   Target,
   Trash2,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -174,9 +176,22 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [drawerOpen, setDrawerOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(() =>
     typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false
   );
+  const basePageWidthRef = useRef<number>(612);
+  const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
+
+  const fitToWidth = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const containerW = scrollContainerRef.current?.clientWidth || window.innerWidth;
+    const horizontalPadding = window.innerWidth < 768 ? 16 : 96;
+    const available = Math.max(260, containerW - horizontalPadding);
+    const nextScale = Math.max(0.45, Math.min(2.0, +(available / basePageWidthRef.current).toFixed(2)));
+    setScale(nextScale);
+  }, []);
 
   useEffect(() => {
     const onFullscreenChange = () => {
@@ -254,6 +269,18 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           return;
         }
         setPdf(loadedPdf);
+        // Auto fit-to-width on mobile viewports so the PDF page fits cleanly without horizontal overflow
+        try {
+          const firstPage = await loadedPdf.getPage(Math.min(loadedPdf.numPages, initialPage ?? book.currentPage ?? 1));
+          const vp = firstPage.getViewport({ scale: 1 });
+          basePageWidthRef.current = vp.width || 612;
+          if (active && typeof window !== 'undefined' && window.innerWidth < 768) {
+            const available = Math.max(280, window.innerWidth - 16);
+            setScale(Math.max(0.45, Math.min(1.25, +(available / basePageWidthRef.current).toFixed(2))));
+          }
+        } catch {
+          // ignore viewport inspection error
+        }
       } catch (err) {
         console.error(err);
         if (active) setLoadError('Não foi possível abrir este arquivo PDF.');
@@ -471,15 +498,21 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const themeStyle = THEME_STYLES[theme];
 
   return (
-    <div className={`h-screen flex flex-col overflow-hidden ${themeStyle.canvasBg}`}>
+    <div
+      className={`h-dvh flex flex-col overflow-hidden ${themeStyle.canvasBg}`}
+      onClick={() => {
+        if (mobileOptionsOpen) setMobileOptionsOpen(false);
+      }}
+    >
       {/* Top Bar */}
       <header
-        className={`h-14 px-3 md:px-4 border-b backdrop-blur-md flex items-center justify-between gap-2 shrink-0 z-30 ${themeStyle.topBar}`}
+        className={`h-14 pt-safe px-2.5 md:px-4 border-b backdrop-blur-md flex items-center justify-between gap-2 shrink-0 z-30 relative ${themeStyle.topBar}`}
       >
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 md:gap-2 min-w-0 flex-1 md:flex-initial">
           <button
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-black/5 text-xs font-medium cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 px-2 md:px-2.5 py-1.5 rounded-lg hover:bg-black/5 text-xs font-medium cursor-pointer shrink-0"
+            title="Voltar para a biblioteca"
           >
             <ArrowLeft className="w-4 h-4" />
             <span className="hidden sm:inline">Biblioteca</span>
@@ -493,8 +526,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           </div>
         </div>
 
-        {/* Center Page Navigation */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        {/* Center Page Navigation (Desktop; mobile uses bottom reader bar) */}
+        <div className="hidden md:flex items-center gap-1.5 shrink-0">
           <button
             onClick={() => goToPage(currentPage - 1)}
             disabled={currentPage <= 1}
@@ -512,6 +545,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           >
             <input
               type="text"
+              data-compact-input
               value={pageInput}
               onChange={(e) => setPageInput(e.target.value)}
               onBlur={() => goToPage(Number(pageInput) || currentPage)}
@@ -531,6 +565,130 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
         {/* Right Controls: Goal Pill, Zoom, View Mode, Theme, Export, Drawer */}
         <div className="flex items-center gap-1 shrink-0">
+          {/* Mobile Options Popover Trigger */}
+          <div className="relative md:hidden" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => setMobileOptionsOpen((o) => !o)}
+              className={`p-2 rounded-lg hover:bg-black/5 cursor-pointer ${
+                mobileOptionsOpen ? 'bg-amber-500/15 text-amber-700' : ''
+              }`}
+              title="Opções de leitura"
+              aria-label="Opções de leitura"
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+            </button>
+
+            {mobileOptionsOpen && (
+              <div
+                className={`absolute right-0 top-12 w-64 rounded-2xl border shadow-2xl p-3.5 space-y-3.5 z-50 ${themeStyle.drawer}`}
+              >
+                {/* Zoom */}
+                <div>
+                  <p className={`text-[10px] font-semibold uppercase tracking-wider mb-1.5 ${themeStyle.muted}`}>
+                    Zoom
+                  </p>
+                  <div className="flex items-center justify-between gap-1 bg-black/5 rounded-xl p-1">
+                    <button
+                      type="button"
+                      onClick={() => setScale((s) => Math.max(0.45, +(s - 0.12).toFixed(2)))}
+                      className="p-2 rounded-lg hover:bg-black/10 cursor-pointer"
+                      aria-label="Diminuir zoom"
+                    >
+                      <ZoomOut className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={fitToWidth}
+                      className="px-2 py-1 rounded-lg text-xs font-semibold hover:bg-black/10 cursor-pointer"
+                      title="Ajustar à largura da tela"
+                    >
+                      {Math.round(scale * 100)}% · Ajustar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setScale((s) => Math.min(2.5, +(s + 0.12).toFixed(2)))}
+                      className="p-2 rounded-lg hover:bg-black/10 cursor-pointer"
+                      aria-label="Aumentar zoom"
+                    >
+                      <ZoomIn className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Theme */}
+                <div>
+                  <p className={`text-[10px] font-semibold uppercase tracking-wider mb-1.5 ${themeStyle.muted}`}>
+                    Tema
+                  </p>
+                  <div className="grid grid-cols-3 gap-1 bg-black/5 rounded-xl p-1">
+                    {(
+                      [
+                        ['paper', 'Papel'],
+                        ['light', 'Claro'],
+                        ['dark', 'Noturno'],
+                      ] as const
+                    ).map(([tKey, tLabel]) => (
+                      <button
+                        key={tKey}
+                        type="button"
+                        onClick={() => setTheme(tKey)}
+                        className={`py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${
+                          theme === tKey ? 'bg-stone-900 text-amber-50 shadow-2xs' : ''
+                        }`}
+                      >
+                        {tLabel}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Toggles */}
+                <div className="space-y-1.5 pt-1 border-t border-current/10">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode((v) => (v === 'single' ? 'scroll' : 'single'))}
+                    className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl hover:bg-black/5 text-xs font-medium cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      {viewMode === 'single' ? <ScrollText className="w-4 h-4" /> : <BookOpen className="w-4 h-4" />}
+                      {viewMode === 'single' ? 'Rolagem contínua' : 'Página única'}
+                    </span>
+                    <span className={`text-[10px] ${themeStyle.muted}`}>
+                      {viewMode === 'single' ? 'Única' : 'Contínua'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setWarmPageFilter((v) => !v)}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium cursor-pointer ${
+                      warmPageFilter ? 'bg-amber-300/60 text-amber-950' : 'hover:bg-black/5'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Lamp className="w-4 h-4" />
+                      Filtro amarelo
+                    </span>
+                    <span className="text-[10px] font-semibold">{warmPageFilter ? 'Ativo' : 'Off'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleExportMarkdown();
+                      setMobileOptionsOpen(false);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-black/5 text-xs font-medium cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                    Exportar fichamento (.md)
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
           {readingGoals?.enabled && (readingGoals.dailyPagesEnabled || readingGoals.dailyMinutesEnabled) && (() => {
             const pagesToday = todayLog?.pagesRead ?? 0;
             const minutesToday = Math.floor((todayLog?.secondsRead ?? 0) / 60);
@@ -589,7 +747,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
           <button
             onClick={() => setViewMode((v) => (v === 'single' ? 'scroll' : 'single'))}
-            className="p-2 rounded-lg hover:bg-black/5 cursor-pointer"
+            className="hidden md:inline-flex p-2 rounded-lg hover:bg-black/5 cursor-pointer"
             title={viewMode === 'single' ? 'Alternar para rolagem contínua' : 'Alternar para página única'}
           >
             {viewMode === 'single' ? (
@@ -602,7 +760,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           <button
             onClick={() => setWarmPageFilter((v) => !v)}
             aria-pressed={warmPageFilter}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+            className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
               warmPageFilter
                 ? 'bg-amber-300/80 text-amber-950 border border-amber-500/60 shadow-2xs'
                 : 'hover:bg-black/5'
@@ -621,7 +779,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             onClick={() =>
               setTheme((t) => (t === 'paper' ? 'light' : t === 'light' ? 'dark' : 'paper'))
             }
-            className="p-2 rounded-lg hover:bg-black/5 cursor-pointer"
+            className="hidden md:inline-flex p-2 rounded-lg hover:bg-black/5 cursor-pointer"
             title={`Tema: ${theme === 'paper' ? 'Papel' : theme === 'light' ? 'Claro' : 'Noturno'}`}
           >
             {theme === 'dark' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
@@ -629,7 +787,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
           <button
             onClick={toggleFullscreen}
-            className={`p-2 rounded-lg hover:bg-black/5 cursor-pointer ${
+            className={`hidden md:inline-flex p-2 rounded-lg hover:bg-black/5 cursor-pointer ${
               isFullscreen ? 'bg-amber-500/15 text-amber-700' : ''
             }`}
             title={isFullscreen ? 'Sair da tela cheia (Esc)' : 'Tela cheia'}
@@ -643,7 +801,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
           <button
             onClick={handleExportMarkdown}
-            className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg hover:bg-black/5 text-xs font-medium cursor-pointer"
+            className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg hover:bg-black/5 text-xs font-medium cursor-pointer"
             title="Exportar fichamento e notas em Markdown"
           >
             <Download className="w-3.5 h-3.5" />
@@ -671,7 +829,31 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         {/* PDF Reading Area */}
         <div
           ref={scrollContainerRef}
-          className="flex-1 overflow-auto pl-16 pr-4 md:pl-20 md:pr-10 pt-6 pb-14 relative"
+          onTouchStart={(e) => {
+            if (viewMode !== 'single' || tool !== 'select' || e.touches.length !== 1) return;
+            touchStartRef.current = {
+              x: e.touches[0].clientX,
+              y: e.touches[0].clientY,
+              time: Date.now(),
+            };
+          }}
+          onTouchEnd={(e) => {
+            const start = touchStartRef.current;
+            touchStartRef.current = null;
+            if (!start || viewMode !== 'single' || tool !== 'select' || e.changedTouches.length !== 1) return;
+            const sel = window.getSelection();
+            if (sel && !sel.isCollapsed) return;
+            const container = scrollContainerRef.current;
+            if (container && container.scrollWidth > container.clientWidth + 16) return;
+            const dx = e.changedTouches[0].clientX - start.x;
+            const dy = e.changedTouches[0].clientY - start.y;
+            const dt = Date.now() - start.time;
+            if (dt < 500 && Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+              if (dx < 0 && currentPage < totalPages) goToPage(currentPage + 1);
+              else if (dx > 0 && currentPage > 1) goToPage(currentPage - 1);
+            }
+          }}
+          className="flex-1 overflow-auto px-2 sm:px-4 md:pl-20 md:pr-10 pt-4 md:pt-6 pb-10 md:pb-14 relative"
         >
           {loadError ? (
             <div className="max-w-md mx-auto mt-16 bg-white rounded-2xl p-8 text-center shadow-sm border border-stone-200">
@@ -705,6 +887,17 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     const task = pdfjsLib.getDocument({ data: buffer.slice(0) });
                     const loadedPdf = await task.promise;
                     setPdf(loadedPdf);
+                    try {
+                      const firstPage = await loadedPdf.getPage(Math.min(loadedPdf.numPages, currentPage));
+                      const vp = firstPage.getViewport({ scale: 1 });
+                      basePageWidthRef.current = vp.width || 612;
+                      if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                        const available = Math.max(280, window.innerWidth - 16);
+                        setScale(Math.max(0.45, Math.min(1.25, +(available / basePageWidthRef.current).toFixed(2))));
+                      }
+                    } catch {
+                      // ignore viewport inspection error
+                    }
                     setIsMissingLocalPdf(false);
                     setLoadError(null);
                   } catch (err) {
@@ -785,9 +978,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           )}
         </div>
 
-        {/* Floating Vertical Side Tool Dock (Left) */}
+        {/* Floating Vertical Side Tool Dock (Desktop) */}
         {pdf && (
-          <div className="fixed left-3 md:left-4 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-1.5 bg-stone-900/95 text-stone-100 backdrop-blur-md px-2 py-2.5 rounded-2xl shadow-2xl border border-stone-700/80">
+          <div className="hidden md:flex fixed left-4 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-1.5 bg-stone-900/95 text-stone-100 backdrop-blur-md px-2 py-2.5 rounded-2xl shadow-2xl border border-stone-700/80">
             {(
               [
                 ['select', MousePointer2, 'Selecionar'],
@@ -868,12 +1061,31 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           </div>
         )}
 
-        {/* Right Study Drawer (Grifos / Notas / Fichamentos) */}
+        {/* Right Study Drawer (Overlay on mobile/tablet, docked on lg+) */}
         {drawerOpen && (
-          <aside
-            className={`w-80 lg:w-96 border-l flex flex-col shrink-0 z-20 ${themeStyle.drawer}`}
+          <div
+            className="fixed inset-0 z-40 bg-stone-950/50 backdrop-blur-xs flex justify-end lg:static lg:inset-auto lg:z-20 lg:bg-transparent lg:backdrop-blur-none"
+            onClick={() => {
+              if (window.innerWidth < 1024) setDrawerOpen(false);
+            }}
           >
-            {/* Tabs */}
+            <aside
+              onClick={(e) => e.stopPropagation()}
+              className={`w-[90vw] max-w-sm lg:w-96 h-full border-l flex flex-col shrink-0 shadow-2xl lg:shadow-none ${themeStyle.drawer}`}
+            >
+              {/* Mobile Drawer Title Bar */}
+              <div className={`flex lg:hidden items-center justify-between px-4 py-3 border-b ${themeStyle.border}`}>
+                <span className="text-xs font-semibold uppercase tracking-wider">Painel de estudo</span>
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(false)}
+                  className="p-1.5 rounded-lg hover:bg-black/10 cursor-pointer"
+                  aria-label="Fechar painel"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              {/* Tabs */}
             <div className={`grid grid-cols-3 border-b p-1.5 gap-1 ${themeStyle.border}`}>
               {(
                 [
@@ -945,7 +1157,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-1.5">
                               <button
-                                onClick={() => goToPage(q.pageNumber)}
+                                onClick={() => {
+                                  goToPage(q.pageNumber);
+                                  if (window.innerWidth < 1024) setDrawerOpen(false);
+                                }}
                                 className="px-2 py-0.5 rounded-md bg-stone-900 text-amber-50 text-[10px] font-semibold cursor-pointer hover:bg-stone-700"
                               >
                                 p. {q.pageNumber}
@@ -1049,7 +1264,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     highlights.map((h) => (
                       <div
                         key={h.id}
-                        onClick={() => goToPage(h.pageNumber)}
+                        onClick={() => {
+                          goToPage(h.pageNumber);
+                          if (window.innerWidth < 1024) setDrawerOpen(false);
+                        }}
                         className={`rounded-xl border p-3 space-y-2 cursor-pointer transition hover:border-amber-400 ${
                           theme === 'dark'
                             ? 'bg-stone-800/70 border-stone-700'
@@ -1125,6 +1343,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                             if (n.minimized) {
                               handleUpdateNote({ ...n, minimized: false, updatedAt: Date.now() });
                             }
+                            if (window.innerWidth < 1024) setDrawerOpen(false);
                           }}
                           className="rounded-xl border p-3 space-y-1.5 cursor-pointer transition hover:shadow-sm text-stone-800"
                           style={{ backgroundColor: nc.cardBg, borderColor: nc.border }}
@@ -1158,9 +1377,165 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 </>
               )}
             </div>
-          </aside>
+            </aside>
+          </div>
         )}
       </div>
+
+      {/* Mobile Bottom Reader Controls + Collapsible Tool Tray */}
+      {pdf && (
+        <div className={`md:hidden shrink-0 border-t backdrop-blur-md z-30 pb-safe ${themeStyle.topBar}`}>
+          {mobileToolsOpen && (
+            <div className="px-3 py-2 bg-stone-900 text-stone-100 border-b border-stone-700/80 space-y-2">
+              <div className="flex items-center justify-between gap-1 overflow-x-auto no-scrollbar">
+                {(
+                  [
+                    ['select', MousePointer2, 'Selecionar'],
+                    ['highlight', Highlighter, 'Grifar'],
+                    ['note', StickyNote, 'Nota'],
+                    ['pen', PenTool, 'Caneta'],
+                    ['marker', Pencil, 'Marcador'],
+                    ['eraser', Eraser, 'Borracha'],
+                  ] as const
+                ).map(([t, Icon, label]) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setTool(t)}
+                    className={`flex flex-col items-center gap-0.5 px-2.5 py-1.5 rounded-xl text-[10px] font-medium shrink-0 cursor-pointer transition ${
+                      tool === t
+                        ? 'bg-amber-400 text-stone-950'
+                        : 'text-stone-300 active:bg-white/10'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+
+              {(tool === 'highlight' || tool === 'marker') && (
+                <div className="flex items-center justify-center gap-3 pt-1.5 border-t border-stone-700/80">
+                  {(Object.keys(HIGHLIGHT_COLORS) as HighlightColor[]).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setActiveHighlightColor(c)}
+                      title={HIGHLIGHT_COLORS[c].label}
+                      className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
+                        activeHighlightColor === c ? 'scale-115 ring-2 ring-white' : 'opacity-80'
+                      }`}
+                      style={{ backgroundColor: HIGHLIGHT_COLORS[c].swatch }}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {tool === 'note' && (
+                <div className="flex items-center justify-center gap-3 pt-1.5 border-t border-stone-700/80">
+                  {(Object.keys(NOTE_COLORS) as NoteColor[]).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setActiveNoteColor(c)}
+                      title={NOTE_COLORS[c].label}
+                      className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
+                        activeNoteColor === c ? 'scale-115 ring-2 ring-white' : 'opacity-80'
+                      }`}
+                      style={{ backgroundColor: NOTE_COLORS[c].swatch }}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {tool === 'pen' && (
+                <div className="flex items-center justify-center gap-3 pt-1.5 border-t border-stone-700/80">
+                  {INK_COLORS.map((c) => (
+                    <button
+                      key={c.hex}
+                      type="button"
+                      onClick={() => setActiveInkColor(c.hex)}
+                      title={c.label}
+                      className={`w-6 h-6 rounded-full cursor-pointer border border-white/40 transition-transform ${
+                        activeInkColor === c.hex ? 'scale-115 ring-2 ring-amber-400' : ''
+                      }`}
+                      style={{ backgroundColor: c.hex }}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="px-3 py-2 flex items-center justify-between gap-2">
+            {/* Page Nav */}
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => goToPage(currentPage - 1)}
+                disabled={currentPage <= 1}
+                className="p-2 rounded-xl hover:bg-black/5 disabled:opacity-30 cursor-pointer"
+                aria-label="Página anterior"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  goToPage(Number(pageInput) || currentPage);
+                }}
+                className="flex items-center gap-1 text-xs"
+              >
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  data-compact-input
+                  value={pageInput}
+                  onChange={(e) => setPageInput(e.target.value)}
+                  onBlur={() => goToPage(Number(pageInput) || currentPage)}
+                  className="w-11 text-center py-1 rounded-lg bg-black/5 border border-current/15 font-semibold focus:outline-none focus:ring-2 focus:ring-amber-400"
+                />
+                <span className={themeStyle.muted}>/ {totalPages}</span>
+              </form>
+              <button
+                type="button"
+                onClick={() => goToPage(currentPage + 1)}
+                disabled={currentPage >= totalPages}
+                className="p-2 rounded-xl hover:bg-black/5 disabled:opacity-30 cursor-pointer"
+                aria-label="Próxima página"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Tools Toggle */}
+            <button
+              type="button"
+              onClick={() => setMobileToolsOpen((o) => !o)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                mobileToolsOpen || tool !== 'select'
+                  ? 'bg-stone-900 text-amber-300 shadow-xs'
+                  : 'bg-black/5'
+              }`}
+            >
+              <Highlighter className="w-3.5 h-3.5" />
+              <span>
+                {tool === 'select'
+                  ? 'Ferramentas'
+                  : tool === 'highlight'
+                    ? 'Grifar'
+                    : tool === 'note'
+                      ? 'Nota'
+                      : tool === 'pen'
+                        ? 'Caneta'
+                        : tool === 'marker'
+                          ? 'Marcador'
+                          : 'Borracha'}
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Quote / Fichamento Modal */}
       {quoteModalState.open && (

@@ -117,7 +117,7 @@ export const PageNoteCard: React.FC<PageNoteCardProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onClick={(e) => e.stopPropagation()}
-        className={`absolute z-20 flex items-center gap-1.5 pl-2 pr-1.5 py-1 rounded-full border shadow-md cursor-grab active:cursor-grabbing select-none transition-shadow ${
+        className={`absolute z-20 flex items-center gap-1.5 pl-2 pr-1.5 py-1 rounded-full border shadow-md cursor-grab active:cursor-grabbing select-none touch-none transition-shadow ${
           isFocused ? 'ring-2 ring-stone-900' : ''
         }`}
         title={note.title || 'Bloco de anotação'}
@@ -149,8 +149,8 @@ export const PageNoteCard: React.FC<PageNoteCardProps> = ({
         top: `${localRect.y * 100}%`,
         width: `${localRect.width * 100}%`,
         height: `${localRect.height * 100}%`,
-        minWidth: 185,
-        minHeight: 130,
+        minWidth: Math.min(185, Math.max(145, Math.round(pageWidth * 0.62))),
+        minHeight: 120,
         backgroundColor: theme.cardBg,
         borderColor: theme.border,
       }}
@@ -165,7 +165,7 @@ export const PageNoteCard: React.FC<PageNoteCardProps> = ({
         onPointerDown={(e) => startPointerAction('drag', e)}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        className="flex items-center justify-between gap-1 px-2 py-1.5 border-b cursor-grab active:cursor-grabbing select-none shrink-0"
+        className="flex items-center justify-between gap-1 px-2 py-1.5 border-b cursor-grab active:cursor-grabbing select-none touch-none shrink-0"
       >
         <div className="flex items-center gap-1 min-w-0 flex-1">
           <GripHorizontal className="w-3.5 h-3.5 text-stone-500 shrink-0" />
@@ -224,7 +224,7 @@ export const PageNoteCard: React.FC<PageNoteCardProps> = ({
               type="button"
               onClick={() => onUpdate({ ...note, color: c, updatedAt: Date.now() })}
               title={NOTE_COLORS[c].label}
-              className={`w-3 h-3 rounded-full border cursor-pointer transition-transform ${
+              className={`w-4 h-4 md:w-3 md:h-3 rounded-full border cursor-pointer transition-transform ${
                 note.color === c ? 'scale-125 border-stone-800' : 'border-black/20 hover:scale-110'
               }`}
               style={{ backgroundColor: NOTE_COLORS[c].swatch }}
@@ -238,7 +238,7 @@ export const PageNoteCard: React.FC<PageNoteCardProps> = ({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           title="Arraste para redimensionar"
-          className="w-4 h-4 cursor-nwse-resize flex items-end justify-end"
+          className="w-6 h-6 md:w-4 md:h-4 cursor-nwse-resize touch-none flex items-end justify-end"
         >
           <svg className="w-2.5 h-2.5 text-stone-500/70" viewBox="0 0 10 10">
             <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />

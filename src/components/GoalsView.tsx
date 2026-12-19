@@ -153,6 +153,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   const [configModalOpen, setConfigModalOpen] = useState(false);
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const [chartMetric, setChartMetric] = useState<'pages' | 'minutes'>('pages');
+  const [activeChartDayKey, setActiveChartDayKey] = useState<string | null>(null);
 
   // Config form state
   const [draftGoals, setDraftGoals] = useState<ReadingGoals>(goals);
@@ -342,7 +343,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   };
 
   return (
-    <div className="p-6 md:p-10 max-w-6xl mx-auto">
+    <div className="p-4 sm:p-6 md:p-10 max-w-6xl mx-auto">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
         <div>
@@ -639,14 +640,23 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               const value = chartMetric === 'pages' ? day.pages : day.minutes;
               const heightPct = value > 0 ? Math.max(6, (value / chartMax) * 100) : 0;
               const hitTarget = chartTarget > 0 && value >= chartTarget;
+              const isSelected = activeChartDayKey === day.dateKey;
 
               return (
-                <div
+                <button
+                  type="button"
                   key={day.dateKey}
-                  className="flex-1 h-full flex flex-col items-center justify-end group relative"
+                  onClick={() =>
+                    setActiveChartDayKey((prev) => (prev === day.dateKey ? null : day.dateKey))
+                  }
+                  className="flex-1 h-full flex flex-col items-center justify-end group relative cursor-pointer focus:outline-none"
                 >
-                  {/* Hover Tooltip */}
-                  <div className="opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap bg-stone-900 text-amber-50 text-[10px] font-medium px-2 py-1 rounded-lg shadow-md z-20">
+                  {/* Hover / Tap Tooltip */}
+                  <div
+                    className={`${
+                      isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                    } pointer-events-none transition-opacity absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap bg-stone-900 text-amber-50 text-[10px] font-medium px-2 py-1 rounded-lg shadow-md z-20`}
+                  >
                     {day.fullDate}: {day.pages} págs · {day.minutes} min
                   </div>
 
@@ -664,18 +674,18 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       style={value > 0 ? { height: `${heightPct}%` } : undefined}
                     />
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2.5 mt-2">
-            {last14Days.map((day) => (
+            {last14Days.map((day, idx) => (
               <div key={day.dateKey} className="flex-1 text-center">
                 <span
-                  className={`text-[10px] block leading-none ${
+                  className={`text-[9px] sm:text-[10px] block leading-none ${
                     day.isToday ? 'font-bold text-stone-900' : 'text-stone-400'
-                  }`}
+                  } ${!day.isToday && idx % 2 === 1 ? 'hidden sm:block' : ''}`}
                 >
                   {day.isToday ? 'Hoje' : day.dayLabel}
                 </span>

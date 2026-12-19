@@ -107,7 +107,7 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({
         </div>
 
         {layout === 'side' && !existing && (
-          <div className="mt-3 flex items-start gap-2 px-3 py-2 rounded-xl bg-amber-100/80 border border-amber-300/70 text-amber-950 text-xs leading-relaxed">
+          <div className="hidden lg:flex mt-3 items-start gap-2 px-3 py-2 rounded-xl bg-amber-100/80 border border-amber-300/70 text-amber-950 text-xs leading-relaxed">
             <Highlighter className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
             <span>
               Grife qualquer trecho no livro ao lado para preenchê-lo e salvá-lo automaticamente nas suas citações.
@@ -215,7 +215,7 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({
       <div
         className={
           layout === 'side'
-            ? 'px-5 py-4 bg-[#f3efe5]/85 border-t border-stone-200/80 flex justify-end gap-2 shrink-0'
+            ? 'px-5 py-4 pb-safe bg-[#f3efe5]/85 border-t border-stone-200/80 flex justify-end gap-2 shrink-0'
             : 'flex justify-end gap-2 mt-6 pt-4 border-t border-stone-200/80'
         }
       >
@@ -238,7 +238,10 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({
 
   if (layout === 'side') {
     return (
-      <div className="fixed inset-y-0 right-0 z-40 w-full max-w-md pointer-events-auto flex justify-end">
+      <div
+        className="fixed inset-0 lg:inset-y-0 lg:left-auto lg:right-0 z-50 lg:z-40 w-full lg:max-w-md bg-stone-950/50 lg:bg-transparent backdrop-blur-xs lg:backdrop-blur-none pointer-events-auto flex justify-end"
+        onClick={onClose}
+      >
         {formContent}
       </div>
     );
@@ -246,10 +249,12 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-stone-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-stone-900/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
-      {formContent}
+      <div className="w-full max-w-xl max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+        {formContent}
+      </div>
     </div>
   );
 };

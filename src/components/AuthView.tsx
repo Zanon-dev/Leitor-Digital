@@ -121,25 +121,38 @@ export const AuthView: React.FC<AuthViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#f6f3ec] text-stone-900 flex flex-col lg:flex-row">
-      {/* Left Editorial Brand Panel */}
-      <div className="lg:w-[46%] bg-[#1c1917] text-amber-50 p-8 md:p-12 lg:p-16 flex flex-col justify-between relative overflow-hidden">
+    <div className="min-h-dvh bg-[#f6f3ec] text-stone-900 flex flex-col lg:flex-row">
+      {/* Left Editorial Brand Panel (compact header on mobile, full panel on lg+) */}
+      <div className="lg:w-[46%] bg-[#1c1917] text-amber-50 px-5 py-5 pt-safe lg:p-16 flex flex-col justify-between relative overflow-hidden">
         <div className="absolute -right-24 -top-24 w-80 h-80 rounded-full bg-amber-500/10 blur-3xl pointer-events-none" />
         <div className="absolute -left-20 -bottom-24 w-72 h-72 rounded-full bg-amber-400/10 blur-3xl pointer-events-none" />
 
-        <div className="relative z-10 flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-amber-400 text-stone-950 flex items-center justify-center shadow-md">
-            <BookOpen className="w-6 h-6" />
+        <div className="relative z-10 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 lg:w-11 lg:h-11 rounded-2xl bg-amber-400 text-stone-950 flex items-center justify-center shadow-md shrink-0">
+              <BookOpen className="w-5 h-5 lg:w-6 lg:h-6" />
+            </div>
+            <div>
+              <span className="font-display text-2xl lg:text-3xl leading-none block text-amber-50">Leitor digital</span>
+              <span className="text-[10px] uppercase tracking-[0.22em] text-amber-200/70 font-semibold">
+                Leitor & Fichamento
+              </span>
+            </div>
           </div>
-          <div>
-            <span className="font-display text-3xl leading-none block text-amber-50">Leitor digital</span>
-            <span className="text-[10px] uppercase tracking-[0.22em] text-amber-200/70 font-semibold">
-              Leitor & Fichamento
-            </span>
-          </div>
+
+          {onBackToLanding && (
+            <button
+              type="button"
+              onClick={onBackToLanding}
+              className="lg:hidden inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/10 text-amber-100 text-xs font-medium cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Início
+            </button>
+          )}
         </div>
 
-        <div className="relative z-10 my-10 lg:my-0">
+        <div className="hidden lg:block relative z-10 my-10 lg:my-0">
           <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-amber-300 mb-3">
             <Sparkles className="w-3.5 h-3.5" />
             Sua estante sincronizada
@@ -173,19 +186,19 @@ export const AuthView: React.FC<AuthViewProps> = ({
       </div>
 
       {/* Right Auth Form Panel */}
-      <div className="flex-1 flex items-center justify-center p-6 md:p-12">
+      <div className="flex-1 flex items-center justify-center p-4 sm:p-6 md:p-12">
         <div className="w-full max-w-md">
           {onBackToLanding && (
             <button
               type="button"
               onClick={onBackToLanding}
-              className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 hover:text-stone-900 transition cursor-pointer"
+              className="hidden lg:inline-flex mb-4 items-center gap-1.5 text-xs font-medium text-stone-600 hover:text-stone-900 transition cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               Voltar para a página inicial
             </button>
           )}
-          <div className="bg-[#faf7f0] border border-stone-200/90 rounded-3xl shadow-xl p-7 md:p-8">
+          <div className="bg-[#faf7f0] border border-stone-200/90 rounded-3xl shadow-xl p-6 sm:p-7 md:p-8">
             <div className="mb-6">
               <h2 className="font-display text-3xl text-stone-900 leading-tight">
                 {mode === 'login'

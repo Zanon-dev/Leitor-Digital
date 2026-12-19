@@ -9,7 +9,9 @@ import {
   Minus,
   Plus,
   Quote,
+  SlidersHorizontal,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   HIGHLIGHT_COLORS,
@@ -102,6 +104,8 @@ export const EpubReaderView: React.FC<EpubReaderViewProps> = ({
   const [toc, setToc] = useState<NavItem[]>([]);
   const [showToc, setShowToc] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
+  const [mobileAppearanceOpen, setMobileAppearanceOpen] = useState(false);
+  const epubTouchStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
 
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [quotes, setQuotes] = useState<QuoteCard[]>([]);
@@ -218,6 +222,29 @@ export const EpubReaderView: React.FC<EpubReaderViewProps> = ({
           const text = contents.window.getSelection()?.toString().trim() ?? '';
           if (text.length > 0) {
             setPendingSelection({ text, cfiRange });
+          }
+        });
+
+        // Touch swipe inside EPUB iframe to turn pages on mobile
+        rendition.on('touchstart', (event: TouchEvent) => {
+          if (event.touches.length === 1) {
+            epubTouchStartRef.current = {
+              x: event.touches[0].screenX,
+              y: event.touches[0].screenY,
+              time: Date.now(),
+            };
+          }
+        });
+        rendition.on('touchend', (event: TouchEvent) => {
+          const start = epubTouchStartRef.current;
+          epubTouchStartRef.current = null;
+          if (!start || event.changedTouches.length !== 1) return;
+          const dx = event.changedTouches[0].screenX - start.x;
+          const dy = event.changedTouches[0].screenY - start.y;
+          const dt = Date.now() - start.time;
+          if (dt < 500 && Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+            if (dx < 0) void rendition.next();
+            else void rendition.prev();
           }
         });
 
@@ -348,15 +375,20 @@ export const EpubReaderView: React.FC<EpubReaderViewProps> = ({
   };
 
   return (
-    <div className={`h-screen w-screen flex flex-col ${themeStyle.wrapper} overflow-hidden`}>
+    <div
+      className={`h-dvh w-full flex flex-col ${themeStyle.wrapper} overflow-hidden`}
+      onClick={() => {
+        if (mobileAppearanceOpen) setMobileAppearanceOpen(false);
+      }}
+    >
       {/* Top Bar */}
       <header
-        className={`h-14 shrink-0 border-b px-4 flex items-center justify-between gap-3 backdrop-blur-md ${themeStyle.header}`}
+        className={`h-14 pt-safe shrink-0 border-b px-2.5 sm:px-4 flex items-center justify-between gap-2 sm:gap-3 backdrop-blur-md relative z-30 ${themeStyle.header}`}
       >
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <button
             onClick={onBack}
-            className={`p-2 rounded-xl hover:bg-black/5 transition cursor-pointer ${themeStyle.text}`}
+            className={`p-2 rounded-xl hover:bg-black/5 transition cursor-pointer shrink-0 ${themeStyle.text}`}
             title="Voltar para a biblioteca"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -369,9 +401,75 @@ export const EpubReaderView: React.FC<EpubReaderViewProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          {/* Font size */}
-          <div className="hidden sm:flex items-center gap-1 px-2 py-1 rounded-xl bg-black/5">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Mobile Appearance Popover (Font size + Theme) */}
+          <div className="relative md:hidden" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => setMobileAppearanceOpen((o) => !o)}
+              className={`p-2 rounded-xl border transition cursor-pointer ${
+                mobileAppearanceOpen
+                  ? 'bg-stone-900 text-amber-50 border-stone-900'
+                  : `border-black/10 hover:bg-black/5 ${themeStyle.text}`
+              }`}
+              title="Fonte e tema"
+              aria-label="Fonte e tema"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+            </button>
+
+            {mobileAppearanceOpen && (
+              <div className="absolute right-0 top-12 w-60 rounded-2xl bg-white text-stone-900 border border-stone-200 shadow-2xl p-3.5 space-y-3.5 z-50">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-500 mb-1.5">
+                    Tamanho da fonte
+                  </p>
+                  <div className="flex items-center justify-between bg-stone-100 rounded-xl p-1">
+                    <button
+                      type="button"
+                      onClick={() => setFontSize((s) => Math.max(80, s - 10))}
+                      className="p-2 rounded-lg hover:bg-stone-200 cursor-pointer"
+                      aria-label="Diminuir fonte"
+                    >
+                      <Minus className="w-4 h-4" />
+                    </button>
+                    <span className="text-xs font-semibold">{fontSize}%</span>
+                    <button
+                      type="button"
+                      onClick={() => setFontSize((s) => Math.min(160, s + 10))}
+                      className="p-2 rounded-lg hover:bg-stone-200 cursor-pointer"
+                      aria-label="Aumentar fonte"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-500 mb-1.5">
+                    Tema
+                  </p>
+                  <div className="grid grid-cols-3 gap-1 bg-stone-100 p-1 rounded-xl">
+                    {(['paper', 'light', 'dark'] as ReaderTheme[]).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setTheme(t)}
+                        className={`py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${
+                          theme === t ? 'bg-stone-900 text-amber-50' : 'text-stone-600'
+                        }`}
+                      >
+                        {THEME_STYLES[t].label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Font size (Desktop/Tablet) */}
+          <div className="hidden md:flex items-center gap-1 px-2 py-1 rounded-xl bg-black/5">
             <button
               onClick={() => setFontSize((s) => Math.max(80, s - 10))}
               className={`p-1 rounded-lg hover:bg-black/10 cursor-pointer ${themeStyle.text}`}
@@ -436,32 +534,52 @@ export const EpubReaderView: React.FC<EpubReaderViewProps> = ({
 
       {/* Main Content */}
       <div className="flex-1 flex min-h-0 relative">
-        {/* TOC Drawer */}
+        {/* TOC Drawer (Overlay on mobile, docked on md+) */}
         {showToc && (
-          <aside className="w-72 shrink-0 border-r border-stone-200/80 bg-white overflow-y-auto p-4 z-20">
-            <h2 className="font-semibold text-xs uppercase tracking-wider text-stone-500 mb-3">
-              Sumário
-            </h2>
-            {toc.length === 0 ? (
-              <p className="text-xs text-stone-400">Nenhum capítulo listado.</p>
-            ) : (
-              <ul className="space-y-1">
-                {toc.map((item) => (
-                  <li key={item.id || item.href}>
-                    <button
-                      onClick={() => {
-                        void renditionRef.current?.display(item.href);
-                        setShowToc(false);
-                      }}
-                      className="w-full text-left px-2.5 py-2 rounded-lg text-xs text-stone-700 hover:bg-amber-50 hover:text-amber-900 transition cursor-pointer"
-                    >
-                      {item.label.trim()}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </aside>
+          <div
+            className="fixed inset-0 z-40 bg-stone-950/50 backdrop-blur-xs flex md:static md:inset-auto md:z-20 md:bg-transparent md:backdrop-blur-none"
+            onClick={() => {
+              if (window.innerWidth < 768) setShowToc(false);
+            }}
+          >
+            <aside
+              onClick={(e) => e.stopPropagation()}
+              className="w-[82vw] max-w-xs md:w-72 h-full shrink-0 border-r border-stone-200/80 bg-white overflow-y-auto p-4 shadow-2xl md:shadow-none"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="font-semibold text-xs uppercase tracking-wider text-stone-500">
+                  Sumário
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowToc(false)}
+                  className="md:hidden p-1.5 rounded-lg hover:bg-stone-100 text-stone-500 cursor-pointer"
+                  aria-label="Fechar sumário"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              {toc.length === 0 ? (
+                <p className="text-xs text-stone-400">Nenhum capítulo listado.</p>
+              ) : (
+                <ul className="space-y-1">
+                  {toc.map((item) => (
+                    <li key={item.id || item.href}>
+                      <button
+                        onClick={() => {
+                          void renditionRef.current?.display(item.href);
+                          setShowToc(false);
+                        }}
+                        className="w-full text-left px-2.5 py-2 rounded-lg text-xs text-stone-700 hover:bg-amber-50 hover:text-amber-900 transition cursor-pointer"
+                      >
+                        {item.label.trim()}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </aside>
+          </div>
         )}
 
         {/* Reader Canvas */}
@@ -548,7 +666,7 @@ export const EpubReaderView: React.FC<EpubReaderViewProps> = ({
 
           {/* Selection Action Bar */}
           {pendingSelection && (
-            <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 bg-stone-900 text-white px-3 py-2 rounded-2xl shadow-xl flex items-center gap-2 border border-stone-700">
+            <div className="absolute bottom-4 md:bottom-6 left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-1.5rem)] bg-stone-900 text-white px-3 py-2 rounded-2xl shadow-xl flex items-center gap-2 border border-stone-700">
               {(Object.keys(HIGHLIGHT_COLORS) as HighlightColor[]).map((c) => (
                 <button
                   key={c}
@@ -556,7 +674,7 @@ export const EpubReaderView: React.FC<EpubReaderViewProps> = ({
                     void handleSaveHighlight(c);
                   }}
                   title={`Grifar (${HIGHLIGHT_COLORS[c].label})`}
-                  className="w-5 h-5 rounded-full border border-white/40 cursor-pointer hover:scale-110 transition"
+                  className="w-6 h-6 md:w-5 md:h-5 rounded-full border border-white/40 cursor-pointer hover:scale-110 transition shrink-0"
                   style={{ backgroundColor: HIGHLIGHT_COLORS[c].swatch }}
                 />
               ))}
@@ -584,10 +702,32 @@ export const EpubReaderView: React.FC<EpubReaderViewProps> = ({
           )}
         </div>
 
-        {/* Highlights & Quotes Sidebar */}
+        {/* Highlights & Quotes Sidebar (Overlay on mobile, docked on md+) */}
         {showSidebar && (
-          <aside className="w-80 shrink-0 border-l border-stone-200/80 bg-white overflow-y-auto p-4 z-20 space-y-5">
-            <div>
+          <div
+            className="fixed inset-0 z-40 bg-stone-950/50 backdrop-blur-xs flex justify-end md:static md:inset-auto md:z-20 md:bg-transparent md:backdrop-blur-none"
+            onClick={() => {
+              if (window.innerWidth < 768) setShowSidebar(false);
+            }}
+          >
+            <aside
+              onClick={(e) => e.stopPropagation()}
+              className="w-[88vw] max-w-sm md:w-80 h-full shrink-0 border-l border-stone-200/80 bg-white overflow-y-auto p-4 space-y-5 shadow-2xl md:shadow-none"
+            >
+              <div className="flex md:hidden items-center justify-between pb-2 border-b border-stone-200">
+                <span className="font-semibold text-xs uppercase tracking-wider text-stone-600">
+                  Grifos e Citações
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowSidebar(false)}
+                  className="p-1.5 rounded-lg hover:bg-stone-100 text-stone-500 cursor-pointer"
+                  aria-label="Fechar painel"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div>
               <h3 className="font-semibold text-xs uppercase tracking-wider text-stone-500 mb-3">
                 Grifos ({highlights.length})
               </h3>
@@ -610,7 +750,10 @@ export const EpubReaderView: React.FC<EpubReaderViewProps> = ({
                         <div className="flex items-center gap-1">
                           {h.cfiRange && (
                             <button
-                              onClick={() => void renditionRef.current?.display(h.cfiRange!)}
+                              onClick={() => {
+                                void renditionRef.current?.display(h.cfiRange!);
+                                if (window.innerWidth < 768) setShowSidebar(false);
+                              }}
                               className="text-[11px] text-amber-700 hover:underline cursor-pointer"
                             >
                               Ir ao trecho
@@ -669,9 +812,39 @@ export const EpubReaderView: React.FC<EpubReaderViewProps> = ({
                 </div>
               )}
             </div>
-          </aside>
+            </aside>
+          </div>
         )}
       </div>
+
+      {/* Mobile Bottom Page Turn Bar */}
+      {!loadError && (
+        <div
+          className={`md:hidden shrink-0 border-t px-3 py-2 pb-safe flex items-center justify-between gap-3 backdrop-blur-md z-20 ${themeStyle.header}`}
+        >
+          <button
+            type="button"
+            onClick={() => void renditionRef.current?.prev()}
+            className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-black/5 active:bg-black/10 text-xs font-medium cursor-pointer ${themeStyle.text}`}
+          >
+            <ChevronLeft className="w-4 h-4" />
+            Anterior
+          </button>
+
+          <span className={`text-xs font-semibold tabular-nums ${themeStyle.muted}`}>
+            {progressPct}%
+          </span>
+
+          <button
+            type="button"
+            onClick={() => void renditionRef.current?.next()}
+            className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-black/5 active:bg-black/10 text-xs font-medium cursor-pointer ${themeStyle.text}`}
+          >
+            Próxima
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Quote Modal */}
       {quoteDraft && (

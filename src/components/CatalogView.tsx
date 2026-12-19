@@ -306,7 +306,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   const readCount = entries.filter((e) => e.status === 'read').length;
 
   return (
-    <div className="max-w-7xl mx-auto px-6 md:px-10 py-8 md:py-10">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-10 py-6 md:py-10">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
         <div>
@@ -353,8 +353,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           </div>
 
           {/* Quick Topics */}
-          <div className="flex flex-wrap items-center gap-2 mb-6">
-            <span className="text-xs text-stone-500 inline-flex items-center gap-1">
+          <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar pb-1 sm:pb-0 items-center gap-2 mb-6">
+            <span className="text-xs text-stone-500 inline-flex items-center gap-1 shrink-0">
               <Sparkles className="w-3.5 h-3.5 text-amber-600" />
               Sugestões:
             </span>
@@ -365,7 +365,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   skipNextDebounceRef.current = true;
                   setQuery(topic);
                 }}
-                className="px-3 py-1 rounded-full text-xs font-medium bg-white border border-stone-200 text-stone-700 hover:border-amber-400 hover:bg-amber-50/60 transition cursor-pointer"
+                className="px-3 py-1.5 sm:py-1 rounded-full text-xs font-medium bg-white border border-stone-200 text-stone-700 hover:border-amber-400 hover:bg-amber-50/60 transition cursor-pointer shrink-0"
               >
                 {topic}
               </button>
@@ -394,7 +394,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               <p className="text-sm">Nenhum livro encontrado para "{query}".</p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-5">
               {searchResults.map((item) => {
                 const tracked = entriesMap.get(item.id);
                 return (
@@ -578,17 +578,17 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       {/* Book Detail Modal (Letterboxd-style) */}
       {selectedBook && (
         <div
-          className="fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setSelectedBook(null)}
         >
           <div
-            className="bg-[#FAF7F2] w-full max-w-4xl max-h-[90vh] rounded-3xl shadow-2xl border border-stone-200 overflow-hidden flex flex-col"
+            className="bg-[#FAF7F2] w-full max-w-4xl h-[92dvh] sm:h-auto sm:max-h-[90vh] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-stone-200 overflow-hidden flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="px-6 py-4 bg-white border-b border-stone-200 flex items-center justify-between gap-4">
+            <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-white border-b border-stone-200 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="font-display text-2xl text-stone-900 truncate">
+                <h2 className="font-display text-xl sm:text-2xl text-stone-900 truncate">
                   {selectedBook.title}
                 </h2>
                 <p className="text-xs text-stone-500 truncate">
@@ -599,14 +599,14 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               </div>
               <button
                 onClick={() => setSelectedBook(null)}
-                className="p-2 rounded-xl hover:bg-stone-100 text-stone-500 cursor-pointer"
+                className="p-2 rounded-xl hover:bg-stone-100 text-stone-500 cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Modal Body */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 pb-safe space-y-6">
               {/* Top Section: Cover + Metadata + Rating/Status */}
               <div className="flex flex-col sm:flex-row gap-6">
                 <div className="w-36 h-52 shrink-0 rounded-2xl overflow-hidden bg-stone-200 shadow-md mx-auto sm:mx-0">
@@ -655,16 +655,16 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 mb-1.5">
                       Sua avaliação
                     </p>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1.5 sm:gap-1">
                       {[1, 2, 3, 4, 5].map((s) => (
                         <div
                           key={s}
-                          className="relative w-7 h-7 flex items-center justify-center hover:scale-110 transition"
+                          className="relative w-10 h-10 sm:w-7 sm:h-7 flex items-center justify-center hover:scale-110 transition"
                         >
                           <StarIconHalfOrFull
                             value={selectedBook.rating}
                             starIndex={s}
-                            sizeClass="w-6 h-6 pointer-events-none"
+                            sizeClass="w-8 h-8 sm:w-6 sm:h-6 pointer-events-none"
                           />
                           <button
                             type="button"
@@ -763,21 +763,21 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                       placeholder="Cole ou digite um trecho marcante..."
                       className="w-full rounded-xl border border-stone-200 p-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500/30"
                     />
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <input
                         type="text"
                         value={newHighlightPage}
                         onChange={(e) => setNewHighlightPage(e.target.value)}
                         placeholder="Pág. (opcional)"
-                        className="w-28 rounded-lg border border-stone-200 px-2.5 py-1 text-xs"
+                        className="w-28 rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs"
                       />
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1.5 sm:gap-1">
                         {(Object.keys(HIGHLIGHT_COLORS) as HighlightColor[]).map((c) => (
                           <button
                             key={c}
                             type="button"
                             onClick={() => setNewHighlightColor(c)}
-                            className={`w-4 h-4 rounded-full cursor-pointer ${
+                            className={`w-6 h-6 sm:w-4 sm:h-4 rounded-full cursor-pointer ${
                               newHighlightColor === c ? 'ring-2 ring-stone-900 ring-offset-1' : ''
                             }`}
                             style={{ backgroundColor: HIGHLIGHT_COLORS[c].swatch }}

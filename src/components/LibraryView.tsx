@@ -238,7 +238,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
   return (
     <div
-      className="relative min-h-full p-6 md:p-10 max-w-7xl mx-auto"
+      className="relative min-h-full p-4 sm:p-6 md:p-10 max-w-7xl mx-auto"
       onClick={() => setMovingBookId(null)}
       onDragOver={(e) => {
         if (draggingBookId) return;
@@ -307,26 +307,28 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2">
           <button
             onClick={openCreateFolderModal}
-            className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white hover:bg-stone-100 text-stone-800 border border-stone-300/80 font-medium text-sm shadow-2xs transition cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 rounded-xl bg-white hover:bg-stone-100 text-stone-800 border border-stone-300/80 font-medium text-xs sm:text-sm shadow-2xs transition cursor-pointer"
           >
-            <FolderPlus className="w-4 h-4 text-amber-600" />
-            Nova pasta
+            <FolderPlus className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>Nova pasta</span>
           </button>
 
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={isUploading}
-            className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-50 font-medium text-sm shadow-sm transition cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2.5 sm:py-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-50 font-medium text-xs sm:text-sm shadow-sm transition cursor-pointer disabled:opacity-60"
           >
-            <Plus className="w-4 h-4" />
-            {isUploading
-              ? uploadProgress || 'Importando...'
-              : activeFolderObj
-                ? 'Adicionar nesta pasta'
-                : 'Adicionar PDF / EPUB'}
+            <Plus className="w-4 h-4 shrink-0" />
+            <span className="truncate">
+              {isUploading
+                ? uploadProgress || 'Importando...'
+                : activeFolderObj
+                  ? 'Adicionar aqui'
+                  : 'Adicionar livro'}
+            </span>
           </button>
         </div>
       </div>
@@ -338,17 +340,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             Pastas
           </span>
           {folders.length > 0 && books.length > 0 && (
-            <span className="text-[11px] text-stone-400">
+            <span className="hidden md:inline text-[11px] text-stone-400">
               Dica: arraste um livro para cima de uma pasta para movê-lo
             </span>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar pb-1 sm:pb-0 items-center gap-2">
           {/* Todos os livros */}
           <button
             onClick={() => setSelectedFolder('all')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-medium transition cursor-pointer ${
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-medium transition cursor-pointer shrink-0 ${
               selectedFolder === 'all'
                 ? 'bg-stone-900 text-amber-50 border-stone-900 shadow-xs'
                 : 'bg-white/80 border-stone-200 text-stone-700 hover:bg-white hover:border-stone-300'
@@ -376,7 +378,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               }}
               onDragLeave={() => setDragOverFolderId(null)}
               onDrop={(e) => handleDropBookOnFolder(null, e)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-medium transition cursor-pointer ${
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-medium transition cursor-pointer shrink-0 ${
                 dragOverFolderId === 'unfiled'
                   ? 'ring-2 ring-amber-500 bg-amber-50 border-amber-400 scale-[1.02]'
                   : selectedFolder === 'unfiled'
@@ -414,7 +416,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 }}
                 onDragLeave={() => setDragOverFolderId(null)}
                 onDrop={(e) => handleDropBookOnFolder(folder.id, e)}
-                className={`group inline-flex items-center gap-2 pl-3.5 pr-2 py-2 rounded-xl border text-xs font-medium transition cursor-pointer select-none ${
+                className={`group inline-flex items-center gap-2 pl-3.5 pr-2 py-2 rounded-xl border text-xs font-medium transition cursor-pointer select-none shrink-0 ${
                   isDropTarget
                     ? 'ring-2 ring-amber-500 scale-[1.03] shadow-md ' + theme.activeBg
                     : isSelected
@@ -432,7 +434,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   {count}
                 </span>
 
-                <div className="flex items-center gap-0.5 ml-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex items-center gap-0.5 ml-0.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
                   <button
                     type="button"
                     onClick={(e) => openEditFolderModal(folder, e)}
@@ -586,7 +588,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
       ) : (
         /* Book Grid */
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6">
           {filteredBooks.map((book) => {
             const stats = statsByBook.get(book.id) ?? { highlights: 0, notes: 0, quotes: 0 };
             const pct =
@@ -617,7 +619,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 }`}
               >
                 {/* Cover Area */}
-                <div className="relative h-56 bg-gradient-to-br from-stone-100 to-stone-200/80 rounded-t-2xl overflow-hidden flex items-center justify-center p-4">
+                <div className="relative h-44 sm:h-56 bg-gradient-to-br from-stone-100 to-stone-200/80 rounded-t-2xl overflow-hidden flex items-center justify-center p-3 sm:p-4">
                   {book.coverDataUrl ? (
                     <img
                       src={book.coverDataUrl}
@@ -636,8 +638,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     </div>
                   )}
 
-                  {/* Quick Move / Edit / Delete Hover Buttons */}
-                  <div className="absolute top-3 right-3 flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                  {/* Quick Move / Edit / Delete Buttons (always visible on mobile/touch, hover on desktop) */}
+                  <div className="absolute top-2 right-2 sm:top-3 sm:right-3 flex gap-1 sm:gap-1.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
                     {isCloudEnabled && onToggleBookCloudPdf && (
                       <button
                         onClick={(e) => {
@@ -649,7 +651,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                             ? 'Remover PDF da nuvem (manter salvo localmente)'
                             : 'Enviar PDF para a nuvem'
                         }
-                        className={`p-2 rounded-lg shadow-sm border cursor-pointer ${
+                        className={`p-1.5 sm:p-2 rounded-lg shadow-sm border cursor-pointer ${
                           book.pdfInCloud
                             ? 'bg-sky-50/95 hover:bg-sky-100 text-sky-700 border-sky-200'
                             : 'bg-white/95 hover:bg-white text-stone-600 border-stone-200'
@@ -668,14 +670,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         setMovingBookId(movingBookId === book.id ? null : book.id);
                       }}
                       title="Mover para pasta"
-                      className="p-2 rounded-lg bg-white/95 hover:bg-amber-50 text-stone-700 shadow-sm border border-stone-200 cursor-pointer"
+                      className="p-1.5 sm:p-2 rounded-lg bg-white/95 hover:bg-amber-50 text-stone-700 shadow-sm border border-stone-200 cursor-pointer"
                     >
                       <FolderInput className="w-3.5 h-3.5" />
                     </button>
                     <button
                       onClick={(e) => openEditModal(book, e)}
                       title="Editar informações"
-                      className="p-2 rounded-lg bg-white/95 hover:bg-amber-50 text-stone-700 shadow-sm border border-stone-200 cursor-pointer"
+                      className="p-1.5 sm:p-2 rounded-lg bg-white/95 hover:bg-amber-50 text-stone-700 shadow-sm border border-stone-200 cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -703,7 +705,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         }
                       }}
                       title="Remover livro"
-                      className="p-2 rounded-lg bg-white/95 hover:bg-rose-50 text-rose-600 shadow-sm border border-stone-200 cursor-pointer"
+                      className="p-1.5 sm:p-2 rounded-lg bg-white/95 hover:bg-rose-50 text-rose-600 shadow-sm border border-stone-200 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -800,11 +802,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 )}
 
                 {/* Book Metadata */}
-                <div className="p-4 flex-1 flex flex-col">
-                  <h3 className="font-editorial font-semibold text-base text-stone-900 leading-snug line-clamp-2 mb-1">
+                <div className="p-3 sm:p-4 flex-1 flex flex-col">
+                  <h3 className="font-editorial font-semibold text-sm sm:text-base text-stone-900 leading-snug line-clamp-2 mb-1">
                     {book.title}
                   </h3>
-                  <p className="text-xs text-stone-500 truncate mb-2.5">{book.author}</p>
+                  <p className="text-[11px] sm:text-xs text-stone-500 truncate mb-2 sm:mb-2.5">{book.author}</p>
 
                   {/* Folder + Tags Badges */}
                   <div className="flex flex-wrap gap-1 mb-3">
@@ -840,11 +842,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       />
                     </div>
 
-                    <div className="flex items-center justify-between text-[11px] text-stone-500">
-                      <span>
-                        p. {book.currentPage}/{book.totalPages} · {formatFileSize(book.fileSize)}
+                    <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] sm:text-[11px] text-stone-500">
+                      <span className="truncate">
+                        p. {book.currentPage}/{book.totalPages}
+                        <span className="hidden sm:inline"> · {formatFileSize(book.fileSize)}</span>
                       </span>
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2 sm:gap-2.5">
                         <span title="Grifos" className="inline-flex items-center gap-0.5">
                           <Highlighter className="w-3 h-3 text-amber-500" />
                           {stats.highlights}

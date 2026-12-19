@@ -126,23 +126,23 @@ export const LandingView: React.FC<LandingViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#f6f3ec] text-stone-900 flex flex-col">
+    <div className="min-h-dvh bg-[#f6f3ec] text-stone-900 flex flex-col">
       {/* Top Navigation */}
-      <header className="sticky top-0 z-30 bg-[#f6f3ec]/90 backdrop-blur-md border-b border-stone-300/60">
-        <div className="max-w-6xl mx-auto px-5 md:px-8 h-16 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-30 pt-safe bg-[#f6f3ec]/90 backdrop-blur-md border-b border-stone-300/60">
+        <div className="max-w-6xl mx-auto px-4 md:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
           <a
             href="#topo"
             onClick={(e) => handleNavClick(e, 'topo')}
-            className="flex items-center gap-2.5 shrink-0"
+            className="flex items-center gap-2 sm:gap-2.5 shrink-0"
           >
-            <div className="w-9 h-9 rounded-xl bg-stone-900 text-amber-300 flex items-center justify-center shadow-xs">
-              <BookOpen className="w-5 h-5" />
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-stone-900 text-amber-300 flex items-center justify-center shadow-xs">
+              <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div>
-              <span className="font-display text-2xl leading-none block text-stone-900">
+              <span className="font-display text-xl sm:text-2xl leading-none block text-stone-900">
                 Leitor digital
               </span>
-              <span className="text-[10px] uppercase tracking-widest text-stone-500 font-semibold">
+              <span className="hidden sm:block text-[10px] uppercase tracking-widest text-stone-500 font-semibold">
                 Leitor &amp; Fichamento
               </span>
             </div>
@@ -172,28 +172,29 @@ export const LandingView: React.FC<LandingViewProps> = ({
             </a>
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5">
             {canInstallPwa && onInstallPwa && (
               <button
                 type="button"
                 onClick={onInstallPwa}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 text-xs font-semibold transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 text-xs font-semibold transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer"
+                title="Instalar App"
               >
                 <Download className="w-3.5 h-3.5" />
-                Instalar App
+                <span className="hidden sm:inline">Instalar App</span>
               </button>
             )}
             <button
               type="button"
               onClick={onOpenAuth}
-              className="px-3.5 py-2 rounded-xl text-xs md:text-sm font-medium text-stone-700 hover:bg-stone-200/70 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer"
+              className="px-2.5 sm:px-3.5 py-2 rounded-xl text-xs md:text-sm font-medium text-stone-700 hover:bg-stone-200/70 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer whitespace-nowrap"
             >
               Entrar
             </button>
             <SlideArrowButton
-              label="Abrir leitor grátis"
+              label="Abrir leitor"
               onClick={onContinueOffline}
-              className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-50 text-xs md:text-sm font-semibold shadow-xs hover:shadow-md"
+              className="px-3 sm:px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-50 text-xs md:text-sm font-semibold shadow-xs hover:shadow-md whitespace-nowrap"
               iconClassName="w-3.5 h-3.5"
             />
           </div>

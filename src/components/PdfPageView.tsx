@@ -270,14 +270,34 @@ export const PdfPageView: React.FC<PdfPageViewProps> = ({
     setSelectionPopover(null);
   };
 
-  // Listen for mouseup on window so dragging slightly past page edges still triggers highlight/popover
+  // Listen for mouseup, touchend, and debounced selectionchange so touch selection works on mobile
   useEffect(() => {
     if (tool !== 'select' && tool !== 'highlight') return;
-    const onWindowMouseUp = () => {
-      handleTextMouseUp();
+    let selectionTimer: number | null = null;
+    const onPointerEnd = () => {
+      if (selectionTimer) window.clearTimeout(selectionTimer);
+      selectionTimer = window.setTimeout(() => {
+        handleTextMouseUp();
+      }, 60);
     };
-    window.addEventListener('mouseup', onWindowMouseUp);
-    return () => window.removeEventListener('mouseup', onWindowMouseUp);
+    const onSelectionChange = () => {
+      if (selectionTimer) window.clearTimeout(selectionTimer);
+      selectionTimer = window.setTimeout(() => {
+        const sel = window.getSelection();
+        if (sel && !sel.isCollapsed) {
+          handleTextMouseUp();
+        }
+      }, 260);
+    };
+    window.addEventListener('mouseup', onPointerEnd);
+    window.addEventListener('touchend', onPointerEnd, { passive: true });
+    document.addEventListener('selectionchange', onSelectionChange);
+    return () => {
+      if (selectionTimer) window.clearTimeout(selectionTimer);
+      window.removeEventListener('mouseup', onPointerEnd);
+      window.removeEventListener('touchend', onPointerEnd);
+      document.removeEventListener('selectionchange', onSelectionChange);
+    };
   });
 
   const handlePageClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -504,25 +524,25 @@ export const PdfPageView: React.FC<PdfPageViewProps> = ({
         />
       ))}
 
-      {/* Floating Text Selection Popover */}
+      {/* Floating Text Selection Popover (fixed bottom pill on mobile, anchored above text on desktop) */}
       {selectionPopover && (
         <div
           style={{
-            left: `${selectionPopover.anchorX * 100}%`,
-            top: `${selectionPopover.anchorY * 100}%`,
+            ['--anchor-x' as string]: `${selectionPopover.anchorX * 100}%`,
+            ['--anchor-y' as string]: `${selectionPopover.anchorY * 100}%`,
           }}
           onMouseDown={(e) => e.preventDefault()}
           onClick={(e) => e.stopPropagation()}
-          className="absolute z-30 -translate-x-1/2 -translate-y-[115%] bg-stone-900 text-stone-100 rounded-xl shadow-xl px-2.5 py-1.5 flex items-center gap-2 border border-stone-700"
+          className="fixed bottom-20 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-1.5rem)] md:absolute md:bottom-auto md:left-[var(--anchor-x)] md:top-[var(--anchor-y)] md:-translate-y-[115%] bg-stone-900 text-stone-100 rounded-2xl md:rounded-xl shadow-2xl px-3 py-2 md:px-2.5 md:py-1.5 flex items-center gap-2 border border-stone-700"
         >
-          <div className="flex items-center gap-1 pr-2 border-r border-stone-700">
+          <div className="flex items-center gap-1.5 md:gap-1 pr-2 border-r border-stone-700">
             {(Object.keys(HIGHLIGHT_COLORS) as HighlightColor[]).map((c) => (
               <button
                 key={c}
                 type="button"
                 onClick={() => applyHighlightFromPopover(c)}
                 title={`Grifar em ${HIGHLIGHT_COLORS[c].label}`}
-                className="w-4 h-4 rounded-full hover:scale-125 transition-transform cursor-pointer border border-white/25"
+                className="w-6 h-6 md:w-4 md:h-4 rounded-full hover:scale-125 active:scale-110 transition-transform cursor-pointer border border-white/30"
                 style={{ backgroundColor: HIGHLIGHT_COLORS[c].swatch }}
               />
             ))}
@@ -535,7 +555,7 @@ export const PdfPageView: React.FC<PdfPageViewProps> = ({
               window.getSelection()?.removeAllRanges();
               setSelectionPopover(null);
             }}
-            className="inline-flex items-center gap-1 text-xs font-medium text-amber-300 hover:text-amber-200 px-1.5 py-0.5 rounded hover:bg-white/10 cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1 text-xs font-medium text-amber-300 hover:text-amber-200 px-2 py-1 md:px-1.5 md:py-0.5 rounded-lg md:rounded hover:bg-white/10 cursor-pointer whitespace-nowrap"
           >
             <BookMarked className="w-3.5 h-3.5" />
             Fichar
@@ -544,7 +564,7 @@ export const PdfPageView: React.FC<PdfPageViewProps> = ({
           <button
             type="button"
             onClick={createNoteFromSelection}
-            className="inline-flex items-center gap-1 text-xs font-medium text-sky-300 hover:text-sky-200 px-1.5 py-0.5 rounded hover:bg-white/10 cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1 text-xs font-medium text-sky-300 hover:text-sky-200 px-2 py-1 md:px-1.5 md:py-0.5 rounded-lg md:rounded hover:bg-white/10 cursor-pointer whitespace-nowrap"
           >
             <StickyNote className="w-3.5 h-3.5" />
             Nota
@@ -557,7 +577,7 @@ export const PdfPageView: React.FC<PdfPageViewProps> = ({
               setSelectionPopover(null);
             }}
             title="Copiar texto"
-            className="p-1 text-stone-300 hover:text-white rounded hover:bg-white/10 cursor-pointer"
+            className="p-1.5 md:p-1 text-stone-300 hover:text-white rounded hover:bg-white/10 cursor-pointer"
           >
             <Copy className="w-3.5 h-3.5" />
           </button>
@@ -568,13 +588,13 @@ export const PdfPageView: React.FC<PdfPageViewProps> = ({
       {selectedHighlight && selectedHighlight.rects[0] && (
         <div
           style={{
-            left: `${Math.min(0.82, Math.max(0.18, selectedHighlight.rects[0].x + selectedHighlight.rects[0].width / 2)) * 100}%`,
-            top: `${Math.max(0.06, selectedHighlight.rects[0].y) * 100}%`,
+            ['--hl-x' as string]: `${Math.min(0.82, Math.max(0.18, selectedHighlight.rects[0].x + selectedHighlight.rects[0].width / 2)) * 100}%`,
+            ['--hl-y' as string]: `${Math.max(0.06, selectedHighlight.rects[0].y) * 100}%`,
           }}
           onClick={(e) => e.stopPropagation()}
-          className="absolute z-30 -translate-x-1/2 -translate-y-[115%] bg-stone-900 text-stone-100 rounded-xl shadow-xl px-2.5 py-1.5 flex items-center gap-2 border border-stone-700"
+          className="fixed bottom-20 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-1.5rem)] md:absolute md:bottom-auto md:left-[var(--hl-x)] md:top-[var(--hl-y)] md:-translate-y-[115%] bg-stone-900 text-stone-100 rounded-2xl md:rounded-xl shadow-2xl px-3 py-2 md:px-2.5 md:py-1.5 flex items-center gap-2 border border-stone-700"
         >
-          <div className="flex items-center gap-1 pr-2 border-r border-stone-700">
+          <div className="flex items-center gap-1.5 md:gap-1 pr-2 border-r border-stone-700">
             {(Object.keys(HIGHLIGHT_COLORS) as HighlightColor[]).map((c) => (
               <button
                 key={c}
@@ -583,7 +603,7 @@ export const PdfPageView: React.FC<PdfPageViewProps> = ({
                   onUpdateHighlight({ ...selectedHighlight, color: c });
                   setSelectedHighlightId(null);
                 }}
-                className={`w-4 h-4 rounded-full hover:scale-125 transition-transform cursor-pointer border ${
+                className={`w-6 h-6 md:w-4 md:h-4 rounded-full hover:scale-125 transition-transform cursor-pointer border ${
                   selectedHighlight.color === c ? 'border-white scale-110' : 'border-white/25'
                 }`}
                 style={{ backgroundColor: HIGHLIGHT_COLORS[c].swatch }}
@@ -597,7 +617,7 @@ export const PdfPageView: React.FC<PdfPageViewProps> = ({
               onCreateQuoteFromSelection(selectedHighlight.text, pageNumber, selectedHighlight.id);
               setSelectedHighlightId(null);
             }}
-            className="inline-flex items-center gap-1 text-xs font-medium text-amber-300 hover:text-amber-200 px-1.5 py-0.5 rounded hover:bg-white/10 cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1 text-xs font-medium text-amber-300 hover:text-amber-200 px-2 py-1 md:px-1.5 md:py-0.5 rounded-lg md:rounded hover:bg-white/10 cursor-pointer whitespace-nowrap"
           >
             <BookMarked className="w-3.5 h-3.5" />
             Fichar
@@ -610,7 +630,7 @@ export const PdfPageView: React.FC<PdfPageViewProps> = ({
               setSelectedHighlightId(null);
             }}
             title="Remover grifo"
-            className="p-1 text-rose-400 hover:text-rose-300 rounded hover:bg-white/10 cursor-pointer"
+            className="p-1.5 md:p-1 text-rose-400 hover:text-rose-300 rounded hover:bg-white/10 cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>

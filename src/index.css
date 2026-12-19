@@ -7,12 +7,44 @@
     --font-display: 'Instrument Serif', Georgia, serif;
   }
 
+  html,
+  body {
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
   body {
     font-family: var(--font-sans);
     background-color: #f6f3ec;
     color: #1c1917;
     margin: 0;
   }
+
+  /* Prevent iOS Safari auto-zoom on form field focus (< 16px) */
+  @media (max-width: 639px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([data-compact-input]),
+    textarea:not([data-compact-input]),
+    select:not([data-compact-input]) {
+      font-size: 16px;
+    }
+  }
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 .font-editorial {

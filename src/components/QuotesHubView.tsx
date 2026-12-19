@@ -84,7 +84,7 @@ export const QuotesHubView: React.FC<QuotesHubViewProps> = ({
   };
 
   return (
-    <div className="p-6 md:p-10 max-w-6xl mx-auto">
+    <div className="p-4 sm:p-6 md:p-10 max-w-6xl mx-auto">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
         <div>
